@@ -48,6 +48,18 @@ class DateAndMoneyTest {
         assertEquals("+₹17,500", Money.format(credits - debits, sign = true))
     }
 
+    @Test fun calcWorksOutSpokenSums() {
+        val c = dev.sandeep.kanakku.ai.Calc
+        assertEquals(5750.0, c.eval("23000/4")!!, 0.0)
+        assertEquals(120.0, c.eval("3*40")!!, 0.0)
+        assertEquals(333.33, c.eval("1000/3")!!, 0.0)
+        assertEquals(250.0, c.eval("200 + 50")!!, 0.0)
+        assertEquals(7.0, c.eval("1+2*3")!!, 0.0)
+        assertEquals(null, c.eval("5/0"))
+        assertEquals(null, c.eval("rm -rf"))
+        assertEquals("23000 ÷ 4", c.pretty("23000/4"))
+    }
+
     @Test fun capitalisesNotesButNotVpas() {
         assertEquals("Paid for petrol", "paid for petrol".capFirst())
         assertEquals("swiggy@icici", "swiggy@icici".capFirst())

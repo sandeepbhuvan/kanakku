@@ -52,7 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.navigation.NavHostController
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -138,7 +139,14 @@ private fun AppRoot(settings: AppSettings, incoming: MutableStateFlow<Intent?>) 
         }
     }
 
-    val tab = Tab.entries.firstOrNull { it.route == route }
+    // The four tabs live in one swipeable pager; other screens stack on top through the NavHost.
+    val pager = rememberPagerState { Tab.entries.size }
+    val scope = rememberCoroutineScope()
+    fun goTo(t: Tab) = scope.launch { pager.animateScrollToPage(t.ordinal) }
+    val onTabs = route == "tabs"
+    val tab = if (onTabs) Tab.entries[pager.currentPage] else null
+    androidx.activity.compose.BackHandler(enabled = onTabs && pager.currentPage != 0) { goTo(Tab.HOME) }
+
     Scaffold(
         containerColor = K.background,
         snackbarHost = { SnackbarHost(snackbar) },
@@ -147,7 +155,7 @@ private fun AppRoot(settings: AppSettings, incoming: MutableStateFlow<Intent?>) 
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = t == tab,
-                        onClick = { if (t != tab) nav.navigate(t.route) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true } },
+                        onClick = { goTo(t) },
                         icon = { Icon(t.icon, null) }, label = { Text(t.label) },
                         colors = NavigationBarItemDefaults.colors(indicatorColor = K.mint, selectedIconColor = K.ink, selectedTextColor = K.ink),
                     )
@@ -167,14 +175,18 @@ private fun AppRoot(settings: AppSettings, incoming: MutableStateFlow<Intent?>) 
             }
         },
     ) { pad ->
-        NavHost(nav, startDestination = "home", modifier = Modifier.background(K.background)) {
-            composable("home") {
-                HomeScreen(month, { month = it }, settings, pad,
-                    onCategory = { categoryFilter = it; navTab(nav, "expenses") }, onOpen = { nav.navigate(it) })
+        NavHost(nav, startDestination = "tabs", modifier = Modifier.background(K.background)) {
+            composable("tabs") {
+                HorizontalPager(pager, beyondViewportPageCount = 1, key = { Tab.entries[it].route }) { page ->
+                    when (Tab.entries[page]) {
+                        Tab.HOME -> HomeScreen(month, { month = it }, settings, pad,
+                            onCategory = { categoryFilter = it; goTo(Tab.EXPENSES) }, onOpen = { nav.navigate(it) })
+                        Tab.EXPENSES -> ExpensesScreen(month, { month = it }, categoryFilter, { categoryFilter = it }, pad, snackbar) { nav.navigate("edit/$it") }
+                        Tab.RECURRING -> RecurringScreen(pad, newRule)
+                        Tab.SETTINGS -> SettingsScreen(settings, pad) { nav.navigate(it) }
+                    }
+                }
             }
-            composable("expenses") { ExpensesScreen(month, { month = it }, categoryFilter, { categoryFilter = it }, pad, snackbar) { nav.navigate("edit/$it") } }
-            composable("recurring") { RecurringScreen(pad, newRule) }
-            composable("settings") { SettingsScreen(settings, pad) { nav.navigate(it) } }
             composable("edit/{id}") { e -> EditScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0L) { nav.popBackStack() } }
             composable("apikey") { ApiKeyScreen({ nav.popBackStack() }) }
             composable("accounts") { AccountsScreen { nav.popBackStack() } }
@@ -185,8 +197,6 @@ private fun AppRoot(settings: AppSettings, incoming: MutableStateFlow<Intent?>) 
     }
 }
 
-private fun navTab(nav: NavHostController, route: String) =
-    nav.navigate(route) { popUpTo("home") { saveState = true }; launchSingleTop = true }
 
 @Composable
 private fun Onboarding() {

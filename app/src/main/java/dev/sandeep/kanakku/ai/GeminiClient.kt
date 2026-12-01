@@ -49,18 +49,23 @@ class GeminiClient(private val apiKey: String, private val model: String) {
     suspend fun parseVoice(wav: File, ctx: PromptContext): ParsedExpense {
         val b64 = Base64.encodeToString(wav.readBytes(), Base64.NO_WRAP)
         val body = buildJsonObject {
+            // Standing rules go in the system instruction; the turn itself carries only "now" and the audio.
+            putJsonObject("systemInstruction") { putJsonArray("parts") { addJsonObject { put("text", Prompts.VOICE_RULES) } } }
             putJsonArray("contents") {
                 addJsonObject {
                     put("role", "user")
                     putJsonArray("parts") {
-                        addJsonObject { put("text", Prompts.voice(ctx)) }
+                        addJsonObject { put("text", Prompts.voiceTurn(ctx)) }
                         addJsonObject { putJsonObject("inlineData") { put("mimeType", "audio/wav"); put("data", b64) } }
                     }
                 }
             }
             put("generationConfig", jsonConfig(Prompts.expenseSchema(ctx)))
         }
-        return json.decodeFromString(ParsedExpense.serializer(), generate(body))
+        val p = json.decodeFromString(ParsedExpense.serializer(), generate(body))
+        // The app does the arithmetic itself; the model only reports the sum it heard.
+        val sum = p.calc?.let { Calc.eval(it) }
+        return if (sum != null && sum > 0) p.copy(amount = sum, note = p.note?.takeIf { it.isNotBlank() } ?: Calc.pretty(p.calc)) else p
     }
 
     // ------------------------------------------------------------ sms
@@ -179,11 +184,15 @@ data class PromptContext(
 object Prompts {
     private val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm, EEEE")
 
-    fun voice(c: PromptContext) = """
+    fun voiceTurn(c: PromptContext) = "Now is ${c.now.format(fmt)} in Asia/Kolkata (India). Here is the voice note."
+
+    val VOICE_RULES = """
 You turn one short voice note about money into JSON. The speaker may use English, Malayalam (in Malayalam script or Manglish), Hindi or Hinglish, often mixed.
-Now is ${c.now.format(fmt)} in Asia/Kolkata (India).
+Resolve dates and times against the "now" given with the note.
 Rules:
 - amount: rupees as a number. "k" = thousand, lakh = 100000; Malayalam: nooru = 100, ayiram = 1000, laksham = 100000. If no amount is heard, null.
+- calc: if they say a sum, write it with digits and + - * / only, else null. "23000 by 4" or "23000 divided by 4" → "23000/4"; "15k split between 3" → "15000/3"; "half of 500" → "500/2"; "3 into 40" (Indian English) → "3*40"; "200 plus 50" → "200+50". Also give amount as your own result.
+- Splitting with named people means the speaker's share: divide by the number of people named plus the speaker. "1200, split with Sandeep, Medha and Mishal" → calc "1200/4", note "Split 4 ways with Sandeep, Medha, Mishal". The same for Manglish ("Sandeepum Medhayum aayi share cheythu" → 3 ways). If they say the total is their own share already, don't divide.
 - type: CREDIT only if they received money (salary, refund, cashback, "got", "kitti", "credited"); otherwise DEBIT.
 - payee: the shop, place, app or person, short, written in English letters (transliterate Malayalam names).
 - note: anything else useful in a few words, else null.
@@ -200,6 +209,7 @@ Rules:
         putJsonObject("properties") {
             putJsonObject("type") { put("type", "STRING"); putJsonArray("enum") { add("DEBIT"); add("CREDIT") } }
             putJsonObject("amount") { put("type", "NUMBER"); put("nullable", true) }
+            putJsonObject("calc") { put("type", "STRING"); put("nullable", true); put("description", "the spoken sum, digits and + - * / only, e.g. 23000/4") }
             putJsonObject("payee") { put("type", "STRING"); put("nullable", true) }
             putJsonObject("note") { put("type", "STRING"); put("nullable", true) }
             putJsonObject("category") { put("type", "STRING"); putJsonArray("enum") { c.categories.forEach { add(it) } } }
@@ -213,7 +223,7 @@ Rules:
             putJsonObject("confidence") { put("type", "NUMBER") }
         }
         put("required", buildJsonArray { add("type"); add("amount"); add("category"); add("transcript") })
-        put("propertyOrdering", JsonArray(listOf("transcript", "type", "amount", "payee", "note", "category", "account", "date", "time", "confidence").map { JsonPrimitive(it) }))
+        put("propertyOrdering", JsonArray(listOf("transcript", "type", "calc", "amount", "payee", "note", "category", "account", "date", "time", "confidence").map { JsonPrimitive(it) }))
     }
 
     fun sms(messages: List<String>, now: LocalDateTime) = buildString {

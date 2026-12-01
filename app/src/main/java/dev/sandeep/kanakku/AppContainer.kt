@@ -157,7 +157,7 @@ class AppContainer(val context: Context) {
         val r = LocalVoiceParser.parse(text, now, categories.map { it.name }, aliases(accounts)) { learned[it] }
         val res = DateResolver.resolveLocal(r.date, r.time, now)
         return Draft(
-            amountPaise = r.amountPaise, type = r.type, payee = r.payee,
+            amountPaise = r.amountPaise, type = r.type, payee = r.payee, note = r.note,
             categoryId = categories.firstOrNull { it.name == r.category }?.id,
             accountId = r.accountId, dateTime = res.dateTime, inFuture = res.inFuture,
             source = Source.VOICE_OFFLINE, rawText = text,

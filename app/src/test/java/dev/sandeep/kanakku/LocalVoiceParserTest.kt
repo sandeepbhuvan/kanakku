@@ -132,6 +132,56 @@ class LocalVoiceParserTest {
         assertEquals("Food", r.category)
     }
 
+    @Test fun dividesBy() {
+        val r = p("Add 23000 by 4 to rent")
+        assertEquals(575000L, r.amountPaise)
+        assertEquals("Rent", r.category)
+        assertEquals("23000 ÷ 4", r.note)
+        assertNull(r.time)
+    }
+
+    @Test fun dividedByWithK() {
+        assertEquals(500000L, p("hotel 15k divided by 3").amountPaise)
+    }
+
+    @Test fun splitBetweenPeople() {
+        val r = p("dinner 1800 split between 3")
+        assertEquals(60000L, r.amountPaise)
+        assertEquals("1800 ÷ 3", r.note)
+    }
+
+    @Test fun splitWithNamedPeople() {
+        val r = p("dinner at paragon 2000, I split it with Sandeep, Medha and Mishal")
+        assertEquals(50000L, r.amountPaise)
+        assertEquals("Split 4 ways with Sandeep, Medha, Mishal: 2000 ÷ 4", r.note)
+        assertEquals("Food", r.category)
+        assertEquals("Dinner Paragon", r.payee)
+    }
+
+    @Test fun splitWithOnePerson() {
+        assertEquals(30000L, p("split with arun movie 600 yesterday").amountPaise)
+    }
+
+    @Test fun halfOf() {
+        assertEquals(25000L, p("half of 500 for petrol").amountPaise)
+    }
+
+    @Test fun indianInto() {
+        val r = p("3 into 40 for tea")
+        assertEquals(12000L, r.amountPaise)
+        assertEquals("3 × 40", r.note)
+    }
+
+    @Test fun plus() {
+        assertEquals(25000L, p("lunch 200 plus 50").amountPaise)
+    }
+
+    @Test fun byTimeStaysATime() {
+        val r = p("coffee 120 by 4 pm")
+        assertEquals(12000L, r.amountPaise)
+        assertEquals(LocalTime.of(16, 0), r.time)
+    }
+
     @Test fun morningWithMinutes() {
         val r = p("chaya 30 raavile 7:45")
         assertEquals(LocalTime.of(7, 45), r.time)

@@ -21,8 +21,8 @@ android {
         applicationId = "dev.sandeep.kanakku"
         minSdk = 29
         targetSdk = 37
-        versionCode = 10
-        versionName = "0.10"
+        versionCode = 13
+        versionName = "0.13"
     }
     signingConfigs {
         if (storeFilePath != null) {

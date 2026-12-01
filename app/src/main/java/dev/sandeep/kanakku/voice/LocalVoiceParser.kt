@@ -24,6 +24,8 @@ object LocalVoiceParser {
         val accountId: Long?,
         val date: LocalDate?,
         val time: LocalTime?,
+        /** The sum it worked out, e.g. "23000 ÷ 4", or "" when there was none. */
+        val note: String = "",
     )
 
     fun parse(
@@ -34,7 +36,8 @@ object LocalVoiceParser {
         learned: (String) -> String? = { null },
     ): Result {
         val today = now.toLocalDate()
-        val toks = tokenize(transcript)
+        // Sums first: "by 4" would otherwise be read as "at 4 o'clock".
+        val (toks, note) = applyMath(tokenize(transcript))
         val used = BooleanArray(toks.size)
 
         val account = matchAccount(toks, used, accounts)
@@ -47,7 +50,119 @@ object LocalVoiceParser {
         val payee = payeeWords.take(6).joinToString(" ") { w -> w.replaceFirstChar { c -> c.titlecase() } }
 
         val category = pickCategory(payee, toks, categories, learned, type)
-        return Result(amount, type, payee, category, account, date, time)
+        return Result(amount, type, payee, category, account, date, time, note)
+    }
+
+    // ---------------------------------------------------------------- arithmetic
+
+    private val DIV = setOf("by", "divided", "÷", "/", "per")
+    private val MUL = setOf("into", "x", "×", "times", "multiplied", "*")
+    private val ADD = setOf("plus", "+")
+    private val SPLIT = setOf("split", "share", "shared", "divide", "splitted")
+    /** Words that end the list of names after "split with". */
+    private val SPLIT_STOP = setOf("for", "on", "at", "in", "to", "by", "from", "via", "using", "paid", "spent", "rupees",
+        "morning", "evening", "night", "afternoon", "lunch", "dinner", "breakfast", "last", "this", "today", "yesterday", "it", "was")
+
+    /** Number (with an optional k/thousand/lakh after it) starting at i: value and how many tokens it took. */
+    private fun numAt(t: List<String>, i: Int): Pair<Double, Int>? {
+        val v = t.getOrNull(i)?.toDoubleOrNull() ?: return null
+        val scale = SCALE[t.getOrNull(i + 1)]
+        return if (scale != null) v * scale to 2 else v to 1
+    }
+
+    private fun fmt(v: Double): String =
+        if (v % 1.0 == 0.0) v.toLong().toString() else String.format(java.util.Locale.US, "%.2f", v).trimEnd('0').trimEnd('.')
+
+    /** Replaces spoken sums with their result: "23000 by 4" → "5750". Returns the tokens and the working. */
+    internal fun applyMath(input: List<String>): Pair<List<String>, String> {
+        val t = input.toMutableList()
+        val notes = mutableListOf<String>()
+        var i = 0
+        while (i < t.size) {
+            val a = numAt(t, i)
+            if (a == null) { i++; continue }
+            var j = i + a.second
+            val op = t.getOrNull(j)
+            if (op != null && (op in DIV || op in MUL || op in ADD)) {
+                var k = j + 1
+                if (t.getOrNull(k) == "by") k++ // "divided by", "multiplied by"
+                val b = numAt(t, k)
+                // "500 by 4 pm" is a time, not a sum
+                val isTime = op == "by" && t.getOrNull(k + b?.second.let { it ?: 1 }) in setOf("am", "pm", "oclock")
+                if (b != null && !isTime) {
+                    val (sym, r) = when (op) {
+                        in DIV -> if (b.first == 0.0) null to a.first else "÷" to a.first / b.first
+                        in MUL -> "×" to a.first * b.first
+                        else -> "+" to a.first + b.first
+                    }
+                    if (sym != null) {
+                        notes += "${fmt(a.first)} $sym ${fmt(b.first)}"
+                        val end = k + b.second
+                        repeat(end - i) { t.removeAt(i) }
+                        t.add(i, fmt(Math.round(r * 100) / 100.0))
+                        continue // the result may be the start of another sum
+                    }
+                }
+            }
+            i = j
+        }
+        // "split it with Sandeep, Medha and Mishal": the speaker's share = total ÷ (names + 1)
+        val sw = t.indexOfFirst { it in SPLIT }
+        if (sw >= 0) {
+            var k = sw + 1
+            while (t.getOrNull(k) in setOf("it", "the", "bill", "this", "that", "equally")) k++
+            if (t.getOrNull(k) == "with") {
+                val names = mutableListOf<String>()
+                var e = k + 1
+                while (e < t.size) {
+                    val w = t[e]
+                    if (w == "and" || w == "&") { e++; continue }
+                    if (w.toDoubleOrNull() != null || w in SPLIT_STOP || w in YESTERDAY || w in TODAY || w in CURRENCY ||
+                        CategoryKeywords.match(listOf(w)) != null) break
+                    names += w; e++
+                }
+                val bigIdx = t.indices.filter { (it < sw || it >= e) && t[it].toDoubleOrNull() != null }.maxByOrNull { t[it].toDouble() }
+                if (names.isNotEmpty() && names.size <= 20 && bigIdx != null) {
+                    val n = names.size + 1
+                    val big = t[bigIdx].toDouble()
+                    val who = names.joinToString(", ") { it.replaceFirstChar { c -> c.titlecase() } }
+                    notes += "Split $n ways with $who: ${fmt(big)} ÷ $n"
+                    t[bigIdx] = fmt(Math.round(big / n * 100) / 100.0)
+                    repeat(e - sw) { t.removeAt(sw) } // drop "split it with …names" so they don't become the payee
+                    if (sw > 0 && t.getOrNull(sw - 1) in setOf("i", "we")) t.removeAt(sw - 1)
+                    return t to notes.joinToString(", ")
+                }
+            }
+        }
+        // "split between 3", "split 4 ways", "shared by 2 people": divide the biggest number by it
+        val s = t.indexOfFirst { it in SPLIT }
+        if (s >= 0) {
+            var k = s + 1
+            while (t.getOrNull(k) in setOf("between", "among", "by", "in", "into", "with", "equally")) k++
+            val n = t.getOrNull(k)?.toIntOrNull() ?: WORD_NUM[t.getOrNull(k)]?.toInt()
+            val bigIdx = t.indices.filter { it != k && t[it].toDoubleOrNull() != null }.maxByOrNull { t[it].toDouble() }
+            if (n != null && n in 2..50 && bigIdx != null) {
+                val big = t[bigIdx].toDouble()
+                notes += "${fmt(big)} ÷ $n"
+                t[bigIdx] = fmt(Math.round(big / n * 100) / 100.0)
+                val drop = (s..k).toMutableSet()
+                if (t.getOrNull(k + 1) in setOf("ways", "people", "persons", "of", "us")) drop += k + 1
+                drop.sortedDescending().forEach { t.removeAt(it) }
+            }
+        }
+        // "half of 500", "500 half"
+        val h = t.indexOf("half")
+        if (h >= 0) {
+            val idx = listOf(h + 1, h + 2, h - 1).firstOrNull { t.getOrNull(it)?.toDoubleOrNull() != null }
+            if (idx != null) {
+                val v = t[idx].toDouble()
+                notes += "${fmt(v)} ÷ 2"
+                t[idx] = fmt(Math.round(v / 2 * 100) / 100.0)
+                if (t.getOrNull(h + 1) == "of") t.removeAt(h + 1)
+                t.removeAt(h)
+            }
+        }
+        return t to notes.joinToString(", ")
     }
 
     // ---------------------------------------------------------------- tokens

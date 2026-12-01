@@ -10,6 +10,9 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -132,8 +135,12 @@ class MicWidget : GlanceAppWidget() {
 class TodayWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val (from, to) = Time.dayRange(LocalDate.now())
-        val spent = context.app.db.expenses().spentBetween(from, to)
+        val dao = context.app.db.expenses()
+        val first = dao.betweenOnce(from, to)
         provideContent {
+            // Watching the database keeps the widget current while Glance keeps it running.
+            val today by remember { dao.between(from, to) }.collectAsState(first)
+            val spent = today.filter { it.type == TxType.DEBIT }.sumOf { it.amountPaise }
             val (p, hidden) = state()
             Row(GlanceModifier.fillMaxSize().cornerRadius(28.dp).background(p.bg).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -161,13 +168,17 @@ class RecentWidget : GlanceAppWidget() {
         val db = context.app.db
         val month = YearMonth.now()
         val (from, to) = Time.monthRange(month)
-        val rows = db.expenses().recent(5, System.currentTimeMillis() + 60_000)
-        val monthRows = db.expenses().betweenOnce(from, to)
-        val spent = monthRows.filter { it.type == TxType.DEBIT }.sumOf { it.amountPaise }
-        val net = monthRows.filter { it.type == TxType.CREDIT }.sumOf { it.amountPaise } - spent
-        val cats = db.categories().all().associateBy { it.id }
+        val firstRows = db.expenses().recent(5, System.currentTimeMillis() + 60_000)
+        val firstMonth = db.expenses().betweenOnce(from, to)
+        val firstCats = db.categories().all()
         val monthName = month.format(DateTimeFormatter.ofPattern("MMMM"))
         provideContent {
+            val rows by remember { db.expenses().recentFlow(5) }.collectAsState(firstRows)
+            val monthRows by remember { db.expenses().between(from, to) }.collectAsState(firstMonth)
+            val catList by remember { db.categories().observeAll() }.collectAsState(firstCats)
+            val cats = catList.associateBy { it.id }
+            val spent = monthRows.filter { it.type == TxType.DEBIT }.sumOf { it.amountPaise }
+            val net = monthRows.filter { it.type == TxType.CREDIT }.sumOf { it.amountPaise } - spent
             val (p, hidden) = state()
             val h = LocalSize.current.height
             val n = when { h < 150.dp -> 2; h < 230.dp -> 3; else -> 5 }
@@ -224,15 +235,20 @@ class DonutWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val db = context.app.db
         val (from, to) = Time.monthRange(YearMonth.now())
-        val totals = db.expenses().betweenOnce(from, to)
-        val spent = totals.filter { it.type == TxType.DEBIT }.sumOf { it.amountPaise }
-        val received = totals.filter { it.type == TxType.CREDIT }.sumOf { it.amountPaise }
-        val cats = db.categories().all().associateBy { it.id }
-        val byCat = totals.filter { it.type == TxType.DEBIT }.groupBy { it.categoryId }
-            .map { (cid, v) -> cats[cid] to v.sumOf { it.amountPaise } }.sortedByDescending { it.second }
-        val budget = db.budgets().all().firstOrNull { it.categoryId == null }?.amountPaise
-        val donut = donutBitmap(byCat.map { (c, v) -> (c?.color ?: 0xFFDCDCDC) to v }, spent, budget)
+        val firstMonth = db.expenses().betweenOnce(from, to)
+        val firstCats = db.categories().all()
+        val firstBudgets = db.budgets().all()
         provideContent {
+            val totals by remember { db.expenses().between(from, to) }.collectAsState(firstMonth)
+            val catList by remember { db.categories().observeAll() }.collectAsState(firstCats)
+            val budgets by remember { db.budgets().observeAll() }.collectAsState(firstBudgets)
+            val cats = catList.associateBy { it.id }
+            val spent = totals.filter { it.type == TxType.DEBIT }.sumOf { it.amountPaise }
+            val received = totals.filter { it.type == TxType.CREDIT }.sumOf { it.amountPaise }
+            val byCat = totals.filter { it.type == TxType.DEBIT }.groupBy { it.categoryId }
+                .map { (cid, v) -> cats[cid] to v.sumOf { it.amountPaise } }.sortedByDescending { it.second }
+            val budget = budgets.firstOrNull { it.categoryId == null }?.amountPaise
+            val donut = remember(byCat, spent, budget) { donutBitmap(byCat.map { (c, v) -> (c?.color ?: 0xFFDCDCDC) to v }, spent, budget) }
             val (p, hidden) = state()
             val wide = LocalSize.current.width >= 230.dp
             val open = startIntent(openApp(context, "kanakku.home"))
@@ -317,8 +333,10 @@ private fun donutBitmap(slices: List<Pair<Long, Long>>, spent: Long, budget: Lon
 class QuickAddWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val since = Time.millis(LocalDateTime.now().minusDays(90))
-        val items = context.app.db.expenses().frequent(since)
+        val dao = context.app.db.expenses()
+        val firstItems = dao.frequent(since)
         provideContent {
+            val items by remember { dao.frequentFlow(since) }.collectAsState(firstItems)
             val (p, hidden) = state()
             Row(GlanceModifier.fillMaxSize().cornerRadius(28.dp).background(p.bg).padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {

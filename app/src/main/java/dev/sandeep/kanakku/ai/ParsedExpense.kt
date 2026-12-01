@@ -11,6 +11,8 @@ import java.time.format.DateTimeFormatter
 data class ParsedExpense(
     val type: String = "DEBIT",
     val amount: Double? = null,
+    /** The spoken sum, e.g. "23000/4"; the app works it out with [Calc]. */
+    val calc: String? = null,
     val payee: String? = null,
     val note: String? = null,
     val category: String? = null,

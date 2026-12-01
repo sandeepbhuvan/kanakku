@@ -53,12 +53,22 @@ interface ExpenseDao {
     @Query("SELECT * FROM expense WHERE timestamp <= :now ORDER BY timestamp DESC LIMIT :limit")
     suspend fun recent(limit: Int, now: Long): List<Expense>
 
+    @Query("SELECT * FROM expense ORDER BY timestamp DESC LIMIT :limit")
+    fun recentFlow(limit: Int): Flow<List<Expense>>
+
     @Query(
         "SELECT payee, amountPaise, categoryId, accountId, COUNT(*) AS n FROM expense " +
             "WHERE type = 'DEBIT' AND payee != '' AND timestamp >= :since " +
             "GROUP BY LOWER(payee), amountPaise HAVING n >= 2 ORDER BY n DESC, MAX(timestamp) DESC LIMIT 3"
     )
     suspend fun frequent(since: Long): List<Frequent>
+
+    @Query(
+        "SELECT payee, amountPaise, categoryId, accountId, COUNT(*) AS n FROM expense " +
+            "WHERE type = 'DEBIT' AND payee != '' AND timestamp >= :since " +
+            "GROUP BY LOWER(payee), amountPaise HAVING n >= 2 ORDER BY n DESC, MAX(timestamp) DESC LIMIT 3"
+    )
+    fun frequentFlow(since: Long): Flow<List<Frequent>>
 
     @Query("SELECT * FROM expense ORDER BY timestamp")
     suspend fun all(): List<Expense>
