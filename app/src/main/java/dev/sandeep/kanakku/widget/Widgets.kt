@@ -32,7 +32,6 @@ import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.color.ColorProvider
 import androidx.glance.currentState
@@ -390,9 +389,34 @@ object Widgets {
         context.app.scope.launch { updateAllNow(context) }
     }
 
+    /** Receiver class (as Android registered it) → the widget that draws it. */
+    private val kinds: List<Pair<Class<*>, () -> GlanceAppWidget>> = listOf(
+        MicWidgetReceiver::class.java to { MicWidget() },
+        TodayWidgetReceiver::class.java to { TodayWidget() },
+        RecentWidgetReceiver::class.java to { RecentWidget() },
+        DonutWidgetReceiver::class.java to { DonutWidget() },
+        QuickAddWidgetReceiver::class.java to { QuickAddWidget() },
+    )
+
+    /**
+     * Redraws every placed widget with the right widget class, looked up from the system's own
+     * receiver → widget-id list rather than Glance's saved mapping.
+     */
     suspend fun updateAllNow(context: Context) {
-        listOf(MicWidget(), TodayWidget(), RecentWidget(), DonutWidget(), QuickAddWidget()).forEach { w ->
-            runCatching { w.updateAll(context) }
+        val awm = android.appwidget.AppWidgetManager.getInstance(context)
+        val glance = androidx.glance.appwidget.GlanceAppWidgetManager(context)
+        for ((receiver, make) in kinds) {
+            val ids = awm.getAppWidgetIds(android.content.ComponentName(context, receiver))
+            if (ids.isEmpty()) continue
+            val widget = make()
+            for (id in ids) runCatching { widget.update(context, glance.getGlanceIdBy(id)) }
         }
+    }
+
+    /** Redraws one widget (after its style changes) with the widget class its receiver belongs to. */
+    suspend fun updateOne(context: Context, appWidgetId: Int) {
+        val info = android.appwidget.AppWidgetManager.getInstance(context).getAppWidgetInfo(appWidgetId) ?: return
+        val make = kinds.firstOrNull { it.first.name == info.provider.className }?.second ?: return
+        runCatching { make().update(context, androidx.glance.appwidget.GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)) }
     }
 }

@@ -37,6 +37,7 @@ class KanakkuApp : Application() {
         container.scope.launch {
             container.db.seedIfEmpty()
             container.catchUp()
+            dev.sandeep.kanakku.widget.Widgets.updateAllNow(this@KanakkuApp)
         }
         Jobs.schedule(this)
     }

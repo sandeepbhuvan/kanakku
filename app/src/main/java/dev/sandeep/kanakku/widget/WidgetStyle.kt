@@ -123,7 +123,7 @@ class WidgetConfigActivity : ComponentActivity() {
                         lifecycleScope.launch {
                             val glanceId = GlanceAppWidgetManager(this@WidgetConfigActivity).getGlanceIdBy(id)
                             updateAppWidgetState(this@WidgetConfigActivity, glanceId) { it[WKeys.style] = picked.name }
-                            Widgets.updateAllNow(this@WidgetConfigActivity)
+                            Widgets.updateOne(this@WidgetConfigActivity, id)
                             setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
                             finish()
                         }
