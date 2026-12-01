@@ -1,0 +1,243 @@
+package dev.sandeep.kanakku
+
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.DonutLarge
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import dev.sandeep.kanakku.data.AppSettings
+import dev.sandeep.kanakku.ui.AccountsScreen
+import dev.sandeep.kanakku.ui.ApiKeyScreen
+import dev.sandeep.kanakku.ui.BudgetsScreen
+import dev.sandeep.kanakku.ui.CategoriesScreen
+import dev.sandeep.kanakku.ui.EditScreen
+import dev.sandeep.kanakku.ui.ExpensesScreen
+import dev.sandeep.kanakku.ui.HomeScreen
+import dev.sandeep.kanakku.ui.KCard
+import dev.sandeep.kanakku.ui.MicAndAdd
+import dev.sandeep.kanakku.ui.RecurringScreen
+import dev.sandeep.kanakku.ui.SettingsScreen
+import dev.sandeep.kanakku.ui.SmsImportScreen
+import dev.sandeep.kanakku.ui.theme.K
+import dev.sandeep.kanakku.ui.theme.KanakkuTheme
+import dev.sandeep.kanakku.voice.VoiceCaptureActivity
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import java.time.YearMonth
+
+class MainActivity : ComponentActivity() {
+    private val incoming = MutableStateFlow<Intent?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        incoming.value = intent
+        app.scope.launch { app.catchUp() }
+        setContent {
+            val settings by app.settings.flow.collectAsState(null)
+            val s = settings ?: return@setContent
+            KanakkuTheme(s.theme) {
+                if (!s.onboardingDone) Onboarding() else AppRoot(s, incoming)
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        incoming.value = intent
+    }
+
+    companion object {
+        const val EXTRA_EXPENSE_ID = "expense_id"
+        const val EXTRA_ADD = "add"
+    }
+}
+
+private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
+    HOME("home", "Home", Icons.Rounded.DonutLarge),
+    EXPENSES("expenses", "Expenses", Icons.AutoMirrored.Rounded.ReceiptLong),
+    RECURRING("recurring", "Recurring", Icons.Rounded.Autorenew),
+    SETTINGS("settings", "Settings", Icons.Rounded.Settings),
+}
+
+@Composable
+private fun AppRoot(settings: AppSettings, incoming: MutableStateFlow<Intent?>) {
+    val ctx = LocalContext.current
+    val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    var month by rememberSaveable { mutableStateOf(YearMonth.now()) }
+    var categoryFilter by rememberSaveable { mutableStateOf<Long?>(null) }
+    var sharedText by remember { mutableStateOf<String?>(null) }
+    var newRule by remember { mutableIntStateOf(0) }
+    val snackbar = remember { SnackbarHostState() }
+    val pending by incoming.collectAsState()
+
+    LaunchedEffect(pending) {
+        val i = pending ?: return@LaunchedEffect
+        incoming.value = null
+        when {
+            i.action == Intent.ACTION_SEND && i.type?.startsWith("text/") == true -> {
+                sharedText = i.getStringExtra(Intent.EXTRA_TEXT)
+                nav.navigate("sms")
+            }
+            i.getBooleanExtra(MainActivity.EXTRA_ADD, false) -> nav.navigate("edit/0")
+            i.getLongExtra(MainActivity.EXTRA_EXPENSE_ID, 0L) != 0L -> nav.navigate("edit/${i.getLongExtra(MainActivity.EXTRA_EXPENSE_ID, 0L)}")
+        }
+    }
+
+    val tab = Tab.entries.firstOrNull { it.route == route }
+    Scaffold(
+        containerColor = K.background,
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            if (tab != null) NavigationBar(containerColor = K.surface) {
+                Tab.entries.forEach { t ->
+                    NavigationBarItem(
+                        selected = t == tab,
+                        onClick = { if (t != tab) nav.navigate(t.route) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true } },
+                        icon = { Icon(t.icon, null) }, label = { Text(t.label) },
+                        colors = NavigationBarItemDefaults.colors(indicatorColor = K.mint, selectedIconColor = K.ink, selectedTextColor = K.ink),
+                    )
+                }
+            }
+        },
+        floatingActionButton = {
+            when (tab) {
+                Tab.HOME, Tab.EXPENSES -> MicAndAdd(
+                    onMic = { ctx.startActivity(Intent(ctx, VoiceCaptureActivity::class.java)) },
+                    onAdd = { nav.navigate("edit/0") },
+                )
+                Tab.RECURRING -> FloatingActionButton(onClick = { newRule++ }, containerColor = K.mintStrong, contentColor = K.onMintStrong) {
+                    Icon(Icons.Rounded.Add, "Add a recurring entry")
+                }
+                else -> {}
+            }
+        },
+    ) { pad ->
+        NavHost(nav, startDestination = "home", modifier = Modifier.background(K.background)) {
+            composable("home") {
+                HomeScreen(month, { month = it }, settings, pad,
+                    onCategory = { categoryFilter = it; navTab(nav, "expenses") }, onOpen = { nav.navigate(it) })
+            }
+            composable("expenses") { ExpensesScreen(month, { month = it }, categoryFilter, { categoryFilter = it }, pad, snackbar) { nav.navigate("edit/$it") } }
+            composable("recurring") { RecurringScreen(pad, newRule) }
+            composable("settings") { SettingsScreen(settings, pad) { nav.navigate(it) } }
+            composable("edit/{id}") { e -> EditScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0L) { nav.popBackStack() } }
+            composable("apikey") { ApiKeyScreen({ nav.popBackStack() }) }
+            composable("accounts") { AccountsScreen { nav.popBackStack() } }
+            composable("categories") { CategoriesScreen { nav.popBackStack() } }
+            composable("budgets") { BudgetsScreen { nav.popBackStack() } }
+            composable("sms") { SmsImportScreen(sharedText) { sharedText = null; nav.popBackStack() } }
+        }
+    }
+}
+
+private fun navTab(nav: NavHostController, route: String) =
+    nav.navigate(route) { popUpTo("home") { saveState = true }; launchSingleTop = true }
+
+@Composable
+private fun Onboarding() {
+    val ctx = LocalContext.current
+    val app = ctx.app
+    val scope = rememberCoroutineScope()
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { step = 3 }
+
+    when (step) {
+        1 -> ApiKeyScreen(onBack = { step = 2 }, onboarding = true)
+        else -> Box(Modifier.fillMaxSize().background(K.background).padding(24.dp), contentAlignment = Alignment.Center) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                when (step) {
+                    0 -> {
+                        Text("കണക്ക്", style = MaterialTheme.typography.displayMedium, color = K.mintStrong)
+                        Text("Say what you spent. It lands on the right day.", style = MaterialTheme.typography.titleLarge)
+                        KCard(color = K.mint) {
+                            Text("Tap the mic and say something like “lunch at Paragon 450 yesterday 2pm” or “auto 80 innale vaikittu”. Add the home-screen widget to record in one tap.",
+                                style = MaterialTheme.typography.bodyLarge)
+                        }
+                        Button(onClick = { step = 1 }, modifier = Modifier.fillMaxWidth()) { Text("Set up Gemini (recommended)") }
+                        TextButton(onClick = { step = 2 }, modifier = Modifier.fillMaxWidth()) { Text("Skip: use offline voice only") }
+                    }
+                    2 -> {
+                        Text("Two permissions", style = MaterialTheme.typography.headlineSmall)
+                        KCard {
+                            Text("Microphone", style = MaterialTheme.typography.titleSmall)
+                            Text("Only while you're recording an expense.", style = MaterialTheme.typography.bodyMedium, color = K.inkMuted)
+                        }
+                        KCard {
+                            Text("Notifications", style = MaterialTheme.typography.titleSmall)
+                            Text("When a recurring expense is added or Gemini corrects an offline save.", style = MaterialTheme.typography.bodyMedium, color = K.inkMuted)
+                        }
+                        Button(modifier = Modifier.fillMaxWidth(), onClick = {
+                            val list = buildList {
+                                add(Manifest.permission.RECORD_AUDIO)
+                                if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                            perms.launch(list.toTypedArray())
+                        }) { Text("Allow") }
+                        TextButton(onClick = { step = 3 }, modifier = Modifier.fillMaxWidth()) { Text("Later") }
+                    }
+                    else -> {
+                        Text("You're set", style = MaterialTheme.typography.headlineSmall)
+                        Text("Next: add your bank accounts in Settings. You can import this month's bank SMS from Settings › Import and backup.",
+                            style = MaterialTheme.typography.bodyLarge)
+                        Button(modifier = Modifier.fillMaxWidth(), onClick = { scope.launch { app.settings.setOnboardingDone() } }) { Text("Open Kanakku") }
+                    }
+                }
+            }
+        }
+    }
+}

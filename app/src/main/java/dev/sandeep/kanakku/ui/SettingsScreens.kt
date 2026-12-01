@@ -1,0 +1,452 @@
+package dev.sandeep.kanakku.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
+import dev.sandeep.kanakku.ai.AiError
+import dev.sandeep.kanakku.ai.GeminiClient
+import dev.sandeep.kanakku.app
+import dev.sandeep.kanakku.data.Account
+import dev.sandeep.kanakku.data.AccountMode
+import dev.sandeep.kanakku.data.AppSettings
+import dev.sandeep.kanakku.data.Backup
+import dev.sandeep.kanakku.data.BackupFile
+import dev.sandeep.kanakku.data.Banks
+import dev.sandeep.kanakku.data.Category
+import dev.sandeep.kanakku.data.DefaultCategories
+import dev.sandeep.kanakku.data.ThemeMode
+import dev.sandeep.kanakku.ui.theme.K
+import dev.sandeep.kanakku.util.Money
+import dev.sandeep.kanakku.widget.Widgets
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+@Composable
+fun SettingsScreen(settings: AppSettings, padding: PaddingValues, onOpen: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val app = ctx.app
+    val scope = rememberCoroutineScope()
+    var pendingRestore by remember { mutableStateOf<BackupFile?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            val n = runCatching { Backup.export(ctx, app.db, uri) }
+            Toast.makeText(ctx, n.fold({ "Saved $it entries to the backup file" }, { "Couldn't save: ${it.message}" }), Toast.LENGTH_LONG).show()
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        runCatching { Backup.read(ctx, uri) }.fold({ pendingRestore = it }, {
+            Toast.makeText(ctx, "That file couldn't be read: ${it.message}", Toast.LENGTH_LONG).show()
+        })
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize().background(K.background),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item { Text("Settings", style = MaterialTheme.typography.headlineSmall) }
+        item { SectionLabel("AI") }
+        item {
+            NavRow("Gemini API key", if (settings.hasApiKey) "Set · model ${settings.model.ifBlank { "not chosen" }}" else "Not set: voice uses the offline parser") { onOpen("apikey") }
+        }
+        item {
+            SwitchRow("Use Gemini for SMS the phone can't read", settings.aiForSms) { v -> scope.launch { app.settings.setAiForSms(v) } }
+        }
+        item {
+            SwitchRow("Improve offline voice saves with AI later", settings.improveLater) { v -> scope.launch { app.settings.setImproveLater(v) } }
+        }
+        item {
+            ChoiceRow("Offline speech language", listOf("en-IN" to "English (India)", "ml-IN" to "Malayalam", "hi-IN" to "Hindi"), settings.offlineLanguage) {
+                scope.launch { app.settings.setOfflineLanguage(it) }
+            }
+        }
+        item { SectionLabel("Your data") }
+        item { NavRow("Accounts", "Banks, cards, cash, wallets") { onOpen("accounts") } }
+        item { NavRow("Categories", "Add, rename, recolour") { onOpen("categories") } }
+        item { NavRow("Monthly budgets", "Overall and per category") { onOpen("budgets") } }
+        item { SectionLabel("Import and backup") }
+        item { NavRow("Import this month's bank SMS", if (settings.smsImportDone) "Done once; you can import again" else "Share or paste them in; edit each one after") { onOpen("sms") } }
+        item { NavRow("Back up to a file", "Move your data to another phone") { exportLauncher.launch("kanakku-${LocalDate.now()}.kanakku.json") } }
+        item { NavRow("Restore from a file", "Replaces everything on this phone") { importLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*")) } }
+        item { SectionLabel("Look") }
+        item {
+            ChoiceRow("Theme", listOf(ThemeMode.SYSTEM.name to "System", ThemeMode.LIGHT.name to "Light", ThemeMode.DARK.name to "Dark"), settings.theme.name) {
+                scope.launch { app.settings.setTheme(ThemeMode.valueOf(it)) }
+            }
+        }
+        item {
+            Text("Everything stays on this phone. Voice clips and SMS the phone can't read go to Google's Gemini only when you've added a key.",
+                style = MaterialTheme.typography.bodySmall, color = K.inkMuted, modifier = Modifier.padding(top = 16.dp))
+        }
+    }
+
+    pendingRestore?.let { f ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("Replace everything?") },
+            text = { Text("This backup from ${f.createdAt.take(10)} has ${f.expenses.size} entries, ${f.accounts.size} accounts and ${f.categories.size} categories. Everything on this phone now will be replaced and can't be brought back.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestore = null
+                    scope.launch {
+                        Backup.restore(app.db, f); Widgets.refresh(ctx)
+                        Toast.makeText(ctx, "Restored ${f.expenses.size} entries", Toast.LENGTH_LONG).show()
+                    }
+                }) { Text("Replace", color = K.negative) }
+            },
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+fun NavRow(title: String, subtitle: String, onClick: () -> Unit) {
+    KCard(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = K.inkMuted)
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = K.inkMuted)
+        }
+    }
+}
+
+@Composable
+fun SwitchRow(title: String, value: Boolean, onChange: (Boolean) -> Unit) {
+    KCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(end = 8.dp))
+            Switch(value, onChange)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ChoiceRow(title: String, options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
+    KCard {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (v, l) -> FilterChip(selected == v, { onPick(v) }, { Text(l) }) }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ API key
+
+@Composable
+fun ApiKeyScreen(onBack: () -> Unit, onboarding: Boolean = false) {
+    val ctx = LocalContext.current
+    val app = ctx.app
+    val scope = rememberCoroutineScope()
+    val settings by app.settings.flow.collectAsState(AppSettings())
+    var key by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var models by remember { mutableStateOf<List<String>>(emptyList()) }
+    var modelMenu by remember { mutableStateOf(false) }
+
+    Scaffold(containerColor = K.background, topBar = { KTopBar("Gemini API key", onBack = onBack) }) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Kanakku uses your own free Gemini key from Google AI Studio to understand voice notes in English, Malayalam, Manglish and Hindi.",
+                style = MaterialTheme.typography.bodyLarge)
+            KCard(color = K.butter) {
+                Text("How to get one", style = MaterialTheme.typography.titleSmall)
+                Text("1. Open aistudio.google.com and sign in with your Google account.\n2. Tap “Get API key”, then “Create API key”.\n3. Copy it and paste it below.",
+                    style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))) }) {
+                    Text("Open AI Studio", color = K.butterStrong)
+                }
+            }
+            KCard(color = K.lavender) {
+                Text("What gets sent to Google", style = MaterialTheme.typography.titleSmall)
+                Text("Your voice clips, and bank SMS the phone can't read by itself (you can turn that off). On the free tier Google may use what you send to improve its products. Nothing else leaves your phone.",
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+            OutlinedTextField(key, { key = it.trim() }, label = { Text(if (settings.hasApiKey) "Replace key" else "API key") },
+                visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(enabled = key.length > 20 && !busy, onClick = {
+                    busy = true; message = null
+                    scope.launch {
+                        try {
+                            val list = GeminiClient(key, "").listModels()
+                            val pick = GeminiClient.pickDefault(list) ?: throw AiError.Other("No Flash model is available to this key")
+                            app.settings.setApiKey(key); app.settings.setModel(pick)
+                            models = list.filter { "gemini" in it }
+                            message = "Key works. Using $pick."
+                            key = ""
+                            if (onboarding) onBack()
+                        } catch (e: AiError) { message = e.message } catch (e: Exception) { message = "Couldn't check the key: ${e.message}" }
+                        busy = false
+                    }
+                }) { Text("Check and save") }
+                if (busy) CircularProgressIndicator(Modifier.size(24.dp))
+            }
+            message?.let { Text(it, color = if (it.startsWith("Key works")) K.positive else K.negative) }
+            if (settings.hasApiKey) {
+                HorizontalDivider(color = K.outline)
+                Box {
+                    NavRow("Model", settings.model.ifBlank { "Not chosen" }) {
+                        scope.launch {
+                            if (models.isEmpty()) models = runCatching { app.gemini()?.listModels().orEmpty() }.getOrDefault(emptyList()).filter { "gemini" in it }
+                            modelMenu = true
+                        }
+                    }
+                    DropdownMenu(modelMenu, { modelMenu = false }, Modifier.heightIn(max = 400.dp)) {
+                        models.forEach { m -> DropdownMenuItem({ Text(m) }, { scope.launch { app.settings.setModel(m, manual = true) }; modelMenu = false }) }
+                    }
+                }
+                OutlinedButton(onClick = { scope.launch { app.settings.setApiKey(null) } }) { Text("Remove key", color = K.negative) }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ accounts
+
+@Composable
+fun AccountsScreen(onBack: () -> Unit) {
+    val app = LocalContext.current.app
+    val scope = rememberCoroutineScope()
+    val accounts by remember { app.db.accounts().observeAll() }.collectAsState(emptyList())
+    var editing by remember { mutableStateOf<Account?>(null) }
+    Scaffold(containerColor = K.background, topBar = { KTopBar("Accounts", onBack = onBack) },
+        floatingActionButton = { Button(onClick = { editing = Account(mode = AccountMode.SAVINGS_UPI) }) { Text("Add account") } }) { pad ->
+        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(accounts, key = { it.id }) { a ->
+                NavRow(a.displayName(), listOfNotNull(a.bankName, a.mode.label).joinToString(" · ")) { editing = a }
+            }
+        }
+    }
+    editing?.let { a ->
+        AccountDialog(a, onSave = { scope.launch { app.db.accounts().upsert(it) }; editing = null },
+            onDelete = if (a.id != 0L) ({ scope.launch { app.db.expenses().clearAccount(a.id); app.db.accounts().delete(a) }; editing = null }) else null,
+            onDismiss = { editing = null })
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AccountDialog(initial: Account, onSave: (Account) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit) {
+    var a by remember { mutableStateOf(initial) }
+    var bankQuery by remember { mutableStateOf(initial.bankName.orEmpty()) }
+    var bankMenu by remember { mutableStateOf(false) }
+    var otherBank by remember { mutableStateOf(initial.bankName != null && initial.bankName !in Banks.all) }
+    val needsBank = a.mode.needsBank
+    val valid = !needsBank || !a.bankName.isNullOrBlank()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial.id == 0L) "New account" else "Account") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Type", style = MaterialTheme.typography.labelLarge, color = K.inkMuted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AccountMode.entries.forEach { m -> FilterChip(a.mode == m, { a = a.copy(mode = m) }, { Text(m.label) }) }
+                }
+                if (needsBank || a.mode == AccountMode.PREPAID || a.mode == AccountMode.WALLET) {
+                    Box {
+                        OutlinedTextField(
+                            value = bankQuery,
+                            onValueChange = {
+                                bankQuery = it
+                                bankMenu = !otherBank
+                                // a typed name only counts once it's picked from the list, or for "Other"
+                                a = a.copy(bankName = if (otherBank) it.ifBlank { null } else Banks.all.firstOrNull { b -> b.equals(it, true) })
+                            },
+                            label = { Text(if (otherBank) "Bank name" else "Bank (type to search)") },
+                            singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        )
+                        val matches = (Banks.all.filter { bankQuery.isBlank() || it.contains(bankQuery, ignoreCase = true) } + Banks.OTHER)
+                        // focusable = false keeps the keyboard up and the text field focused while the list filters
+                        DropdownMenu(bankMenu && !otherBank, { bankMenu = false }, Modifier.heightIn(max = 280.dp),
+                            properties = PopupProperties(focusable = false)) {
+                            matches.forEach { b ->
+                                DropdownMenuItem({ Text(b) }, {
+                                    if (b == Banks.OTHER) { otherBank = true; a = a.copy(bankName = bankQuery.ifBlank { null }) }
+                                    else { a = a.copy(bankName = b); bankQuery = b }
+                                    bankMenu = false
+                                })
+                            }
+                        }
+                    }
+                    if (!otherBank) TextButton(onClick = { bankMenu = true; bankQuery = "" }) { Text("Show all banks (Kerala banks first)") }
+                }
+                OutlinedTextField(a.nickname, { a = a.copy(nickname = it) }, label = { Text("Nickname (optional), e.g. Salary account") }, singleLine = true)
+                if (a.mode != AccountMode.CASH) OutlinedTextField(a.last4.orEmpty(), { v -> a = a.copy(last4 = v.filter { it.isDigit() }.take(4).ifBlank { null }) },
+                    label = { Text("Last 4 digits (matches SMS)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            }
+        },
+        confirmButton = { TextButton(enabled = valid, onClick = { onSave(if (a.mode.needsBank || a.mode == AccountMode.PREPAID || a.mode == AccountMode.WALLET) a else a.copy(bankName = null)) }) { Text("Save") } },
+        dismissButton = {
+            Row {
+                if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete", color = K.negative) }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
+}
+
+// ------------------------------------------------------------------ categories
+
+@Composable
+fun CategoriesScreen(onBack: () -> Unit) {
+    val app = LocalContext.current.app
+    val scope = rememberCoroutineScope()
+    val categories by remember { app.db.categories().observeAll() }.collectAsState(emptyList())
+    var editing by remember { mutableStateOf<Category?>(null) }
+    Scaffold(containerColor = K.background, topBar = { KTopBar("Categories", onBack = onBack) },
+        floatingActionButton = {
+            Button(onClick = {
+                val (l, d) = DefaultCategories.palette[categories.size % DefaultCategories.palette.size]
+                editing = Category(name = "", color = l, colorDark = d, sortOrder = categories.size)
+            }) { Text("Add category") }
+        }) { pad ->
+        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(categories, key = { it.id }) { c ->
+                KCard(onClick = { editing = c }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CategoryBadge(c); Text(c.name, style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+            }
+        }
+    }
+    editing?.let { c ->
+        CategoryDialog(c, onSave = { scope.launch { app.db.categories().upsert(it) }; editing = null },
+            onDelete = if (c.id != 0L) ({ scope.launch { app.db.expenses().clearCategory(c.id); app.db.budgets().remove(c.id); app.db.categories().delete(c) }; editing = null }) else null,
+            onDismiss = { editing = null })
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CategoryDialog(initial: Category, onSave: (Category) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit) {
+    var c by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial.id == 0L) "New category" else "Category") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(c.name, { c = c.copy(name = it) }, label = { Text("Name") }, singleLine = true)
+                Text("Colour", style = MaterialTheme.typography.labelLarge, color = K.inkMuted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DefaultCategories.palette.forEach { (l, d) ->
+                        val sel = c.color == l
+                        Box(Modifier.size(36.dp).clip(CircleShape).background(Color(if (K.dark) d else l))
+                            .border(if (sel) 3.dp else 0.dp, K.ink, CircleShape).clickable { c = c.copy(color = l, colorDark = d) })
+                    }
+                }
+                Text("Icon", style = MaterialTheme.typography.labelLarge, color = K.inkMuted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    categoryIconKeys.forEach { k ->
+                        Box(Modifier.size(40.dp).clip(CircleShape).background(if (c.icon == k) c.tint(K.dark) else K.surfaceSunk).clickable { c = c.copy(icon = k) },
+                            contentAlignment = Alignment.Center) { Icon(categoryIcon(k), k, tint = if (c.icon == k && K.dark) K.background else K.ink) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = c.name.isNotBlank(), onClick = { onSave(c.copy(name = c.name.trim())) }) { Text("Save") } },
+        dismissButton = {
+            Row {
+                if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete", color = K.negative) }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
+}
+
+// ------------------------------------------------------------------ budgets
+
+@Composable
+fun BudgetsScreen(onBack: () -> Unit) {
+    val app = LocalContext.current.app
+    val scope = rememberCoroutineScope()
+    val categories by remember { app.db.categories().observeAll() }.collectAsState(emptyList())
+    val budgets by remember { app.db.budgets().observeAll() }.collectAsState(emptyList())
+    Scaffold(containerColor = K.background, topBar = { KTopBar("Monthly budgets", onBack = onBack) }) { pad ->
+        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Text("Budgets repeat every month. Leave a box empty for no budget.", color = K.inkMuted, style = MaterialTheme.typography.bodyMedium) }
+            item { BudgetField("Overall", null, budgets.firstOrNull { it.categoryId == null }?.amountPaise) { v -> scope.launch { app.db.budgets().set(null, v) } } }
+            items(categories.filter { it.name != "Income" }, key = { it.id }) { c ->
+                BudgetField(c.name, c, budgets.firstOrNull { it.categoryId == c.id }?.amountPaise) { v -> scope.launch { app.db.budgets().set(c.id, v) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BudgetField(label: String, c: Category?, current: Long?, onSet: (Long?) -> Unit) {
+    var text by remember(current) { mutableStateOf(current?.let { Money.inputText(it) } ?: "") }
+    KCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (c != null) CategoryBadge(c, 32.dp)
+            Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            OutlinedTextField(text, { v -> text = v.filter { it.isDigit() }; onSet(Money.parseInput(text)) },
+                prefix = { Text("₹ ") }, singleLine = true, modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        }
+    }
+}

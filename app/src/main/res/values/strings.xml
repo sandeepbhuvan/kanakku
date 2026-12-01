@@ -1,0 +1,7 @@
+<resources>
+    <string name="widget_mic_desc">Tap to say an expense</string>
+    <string name="widget_today_desc">Mic, + and what you spent today</string>
+    <string name="widget_recent_desc">Month total and your latest entries</string>
+    <string name="widget_donut_desc">Where the money went this month</string>
+    <string name="widget_quick_desc">Your most frequent entries, saved in one tap</string>
+</resources>

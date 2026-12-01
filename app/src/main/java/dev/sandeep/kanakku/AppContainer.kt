@@ -1,0 +1,198 @@
+package dev.sandeep.kanakku
+
+import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import dev.sandeep.kanakku.ai.AiError
+import dev.sandeep.kanakku.ai.DateResolver
+import dev.sandeep.kanakku.ai.GeminiClient
+import dev.sandeep.kanakku.ai.ParsedExpense
+import dev.sandeep.kanakku.ai.PromptContext
+import dev.sandeep.kanakku.data.Account
+import dev.sandeep.kanakku.data.Banks
+import dev.sandeep.kanakku.data.Category
+import dev.sandeep.kanakku.data.Expense
+import dev.sandeep.kanakku.data.KanakkuDb
+import dev.sandeep.kanakku.data.Settings
+import dev.sandeep.kanakku.data.Source
+import dev.sandeep.kanakku.data.TxType
+import dev.sandeep.kanakku.util.Money
+import dev.sandeep.kanakku.util.Time
+import dev.sandeep.kanakku.voice.LocalVoiceParser
+import dev.sandeep.kanakku.voice.OnDeviceTranscriber
+import dev.sandeep.kanakku.work.Jobs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.io.File
+import java.time.LocalDateTime
+
+class KanakkuApp : Application() {
+    val container by lazy { AppContainer(this) }
+    override fun onCreate() {
+        super.onCreate()
+        Jobs.createChannels(this)
+        container.scope.launch {
+            container.db.seedIfEmpty()
+            container.catchUp()
+        }
+        Jobs.schedule(this)
+    }
+}
+
+val Context.app: AppContainer get() = (applicationContext as KanakkuApp).container
+
+/** "paid for petrol" → "Paid for petrol". Leaves VPAs like "swiggy@icici" alone. */
+fun String.capFirst(): String = if ('@' in this) this else replaceFirstChar { it.titlecase() }
+
+/** What the confirm sheet / editor works on before it becomes an [Expense]. */
+data class Draft(
+    val id: Long = 0,
+    val amountPaise: Long? = null,
+    val type: TxType = TxType.DEBIT,
+    val payee: String = "",
+    val note: String = "",
+    val categoryId: Long? = null,
+    val accountId: Long? = null,
+    val dateTime: LocalDateTime = LocalDateTime.now().withSecond(0).withNano(0),
+    val source: Source = Source.MANUAL,
+    val rawText: String = "",
+    val clipPath: String? = null,
+    val inFuture: Boolean = false,
+    /** Shown above the form: why this is an offline guess, what went wrong. */
+    val notice: String? = null,
+    val aiSuggestion: String? = null,
+    val dedupeKey: String? = null,
+) {
+    fun toExpense(): Expense = Expense(
+        id = id, amountPaise = amountPaise ?: 0, type = type, payee = payee.trim().capFirst(), note = note.trim().capFirst(),
+        categoryId = categoryId, accountId = accountId, timestamp = Time.millis(dateTime), source = source,
+        rawText = rawText, clipPath = clipPath, aiSuggestion = aiSuggestion, dedupeKey = dedupeKey,
+    )
+
+    companion object {
+        fun from(e: Expense) = Draft(
+            id = e.id, amountPaise = e.amountPaise, type = e.type, payee = e.payee, note = e.note,
+            categoryId = e.categoryId, accountId = e.accountId, dateTime = Time.dateTime(e.timestamp), source = e.source,
+            rawText = e.rawText, clipPath = e.clipPath, aiSuggestion = e.aiSuggestion, dedupeKey = e.dedupeKey,
+        )
+    }
+}
+
+class AppContainer(val context: Context) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val db = KanakkuDb.get(context)
+    val settings = Settings(context)
+
+    fun online(): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    suspend fun gemini(): GeminiClient? {
+        val key = settings.apiKey() ?: return null
+        val model = settings.current().model.ifBlank { return null }
+        return GeminiClient(key, model)
+    }
+
+    /** Recurring items due and old clips: runs on app open, widget tap and from WorkManager. */
+    suspend fun catchUp() {
+        Jobs.runRecurring(this)
+        Jobs.cleanupClips(this)
+        db.expenses().capitaliseText()
+        refreshDefaultModel()
+    }
+
+    /** Keeps the automatic model pick current (e.g. moves to a "hydrogen" model once the key has one). */
+    private suspend fun refreshDefaultModel() {
+        if (settings.modelIsManual() || !online()) return
+        val key = settings.apiKey() ?: return
+        val best = runCatching { GeminiClient.pickDefault(GeminiClient(key, "").listModels()) }.getOrNull() ?: return
+        if (best != settings.current().model) settings.setModel(best)
+    }
+
+    fun clipFile(): File = File(context.filesDir, "clips").apply { mkdirs() }.let { File(it, "clip_${System.currentTimeMillis()}.wav") }
+
+    // ------------------------------------------------------------ voice → draft
+
+    suspend fun promptContext(): Triple<PromptContext, List<Category>, List<Account>> {
+        val cats = db.categories().all()
+        val accs = db.accounts().all()
+        return Triple(PromptContext(LocalDateTime.now(), cats.map { it.name }, accs.map { it.displayName() }), cats, accs)
+    }
+
+    /** Gemini first; on any failure, on-device speech to text and the rule-based parser. */
+    suspend fun processClip(wav: File): Draft {
+        val (ctx, cats, accs) = promptContext()
+        val client = gemini()
+        val reason: String = if (client == null) "No Gemini key set" else if (!online()) "You're offline" else {
+            try {
+                val p = client.parseVoice(wav, ctx)
+                return fromAi(p, cats, accs, ctx.now).copy(source = Source.VOICE_AI, clipPath = null).also { wav.delete() }
+            } catch (e: AiError) {
+                e.message ?: "Gemini failed"
+            } catch (e: Exception) {
+                "Gemini failed: ${e.message}"
+            }
+        }
+        val lang = settings.current().offlineLanguage
+        val text = OnDeviceTranscriber.transcribeFile(context, wav, lang)
+            ?: return Draft(source = Source.VOICE_OFFLINE, clipPath = wav.path,
+                notice = "$reason, and the phone couldn't turn the clip into text. Fill it in, or tap Listen again.")
+        return fromTranscript(text, cats, accs).copy(clipPath = wav.path, notice = "$reason. Offline guess from: “$text”")
+    }
+
+    suspend fun fromTranscript(text: String, cats: List<Category>? = null, accs: List<Account>? = null): Draft {
+        val categories = cats ?: db.categories().all()
+        val accounts = accs ?: db.accounts().all()
+        val now = LocalDateTime.now()
+        val learned = mutableMapOf<String, String?>()
+        // learned lookups need the DB; prefetch for the words in the transcript
+        val r0 = LocalVoiceParser.parse(text, now, categories.map { it.name }, aliases(accounts))
+        if (r0.payee.isNotBlank()) learned[r0.payee] = db.expenses().lastCategoryFor(r0.payee)?.let { id -> categories.firstOrNull { it.id == id }?.name }
+        val r = LocalVoiceParser.parse(text, now, categories.map { it.name }, aliases(accounts)) { learned[it] }
+        val res = DateResolver.resolveLocal(r.date, r.time, now)
+        return Draft(
+            amountPaise = r.amountPaise, type = r.type, payee = r.payee,
+            categoryId = categories.firstOrNull { it.name == r.category }?.id,
+            accountId = r.accountId, dateTime = res.dateTime, inFuture = res.inFuture,
+            source = Source.VOICE_OFFLINE, rawText = text,
+        )
+    }
+
+    fun fromAi(p: ParsedExpense, cats: List<Category>, accs: List<Account>, now: LocalDateTime): Draft {
+        val res = DateResolver.resolve(p.date, p.time, now)
+        return Draft(
+            amountPaise = p.amount?.let { Money.toPaise(it) },
+            type = if (p.type.equals("CREDIT", true)) TxType.CREDIT else TxType.DEBIT,
+            payee = p.payee.orEmpty().capFirst(), note = p.note.orEmpty().capFirst(),
+            categoryId = cats.firstOrNull { it.name.equals(p.category, true) }?.id,
+            accountId = accs.firstOrNull { it.displayName().equals(p.account, true) }?.id,
+            dateTime = res.dateTime, inFuture = res.inFuture, rawText = p.transcript.orEmpty(),
+        )
+    }
+
+    private fun aliases(accounts: List<Account>) = accounts.map { a ->
+        val words = mutableListOf<String>()
+        if (a.nickname.isNotBlank()) words += a.nickname
+        a.bankName?.let { words += Banks.spokenAliases(it) }
+        words += a.mode.label.lowercase()
+        when (a.mode) {
+            dev.sandeep.kanakku.data.AccountMode.CASH -> words += listOf("cash", "kaash", "കാശ്", "പണം")
+            dev.sandeep.kanakku.data.AccountMode.SAVINGS_UPI -> words += listOf("gpay", "google pay", "phonepe", "paytm", "upi")
+            dev.sandeep.kanakku.data.AccountMode.CREDIT_CARD -> words += listOf("credit card", "cc")
+            dev.sandeep.kanakku.data.AccountMode.DEBIT_CARD -> words += listOf("debit card", "atm card")
+            else -> {}
+        }
+        a.bankName?.let { b -> Banks.spokenAliases(b).forEach { words += "$it ${a.mode.label.lowercase()}" } }
+        LocalVoiceParser.AccountAlias(a.id, words.distinct())
+    }
+
+    suspend fun save(d: Draft): Long {
+        val e = d.toExpense()
+        return if (e.id == 0L) db.expenses().insert(e) else { db.expenses().upsert(e); e.id }
+    }
+}

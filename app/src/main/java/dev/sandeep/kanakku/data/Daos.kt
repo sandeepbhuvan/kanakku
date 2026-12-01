@@ -1,0 +1,129 @@
+package dev.sandeep.kanakku.data
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+/** An entry people repeat (same payee and amount), for the quick-add widget. */
+data class Frequent(val payee: String, val amountPaise: Long, val categoryId: Long?, val accountId: Long?, val n: Int)
+
+data class CategoryTotal(val categoryId: Long?, val type: TxType, val totalPaise: Long, val count: Int)
+
+@Dao
+interface ExpenseDao {
+    @Query("SELECT * FROM expense WHERE timestamp >= :from AND timestamp < :to ORDER BY timestamp DESC")
+    fun between(from: Long, to: Long): Flow<List<Expense>>
+
+    @Query("SELECT * FROM expense WHERE timestamp >= :from AND timestamp < :to ORDER BY timestamp DESC")
+    suspend fun betweenOnce(from: Long, to: Long): List<Expense>
+
+    @Query(
+        "SELECT categoryId, type, SUM(amountPaise) AS totalPaise, COUNT(*) AS count FROM expense " +
+            "WHERE timestamp >= :from AND timestamp < :to GROUP BY categoryId, type"
+    )
+    fun totals(from: Long, to: Long): Flow<List<CategoryTotal>>
+
+    @Query("SELECT COALESCE(SUM(amountPaise),0) FROM expense WHERE type = 'DEBIT' AND timestamp >= :from AND timestamp < :to")
+    suspend fun spentBetween(from: Long, to: Long): Long
+
+    @Query("SELECT * FROM expense WHERE id = :id")
+    suspend fun get(id: Long): Expense?
+
+    @Query("SELECT * FROM expense WHERE id = :id")
+    fun observe(id: Long): Flow<Expense?>
+
+    @Query("SELECT dedupeKey FROM expense WHERE dedupeKey IS NOT NULL")
+    suspend fun dedupeKeys(): List<String>
+
+    /** Most recent category picked for a payee: lets the offline parser learn from edits. */
+    @Query("SELECT categoryId FROM expense WHERE LOWER(payee) = LOWER(:payee) AND categoryId IS NOT NULL ORDER BY timestamp DESC LIMIT 1")
+    suspend fun lastCategoryFor(payee: String): Long?
+
+    @Query("SELECT * FROM expense WHERE clipPath IS NOT NULL AND source = 'VOICE_OFFLINE' AND aiSuggestion IS NULL")
+    suspend fun awaitingImprove(): List<Expense>
+
+    @Query("SELECT * FROM expense WHERE clipPath IS NOT NULL AND timestamp < :before")
+    suspend fun withOldClips(before: Long): List<Expense>
+
+    @Query("SELECT * FROM expense WHERE timestamp <= :now ORDER BY timestamp DESC LIMIT :limit")
+    suspend fun recent(limit: Int, now: Long): List<Expense>
+
+    @Query(
+        "SELECT payee, amountPaise, categoryId, accountId, COUNT(*) AS n FROM expense " +
+            "WHERE type = 'DEBIT' AND payee != '' AND timestamp >= :since " +
+            "GROUP BY LOWER(payee), amountPaise HAVING n >= 2 ORDER BY n DESC, MAX(timestamp) DESC LIMIT 3"
+    )
+    suspend fun frequent(since: Long): List<Frequent>
+
+    @Query("SELECT * FROM expense ORDER BY timestamp")
+    suspend fun all(): List<Expense>
+
+    /** One-off tidy-up for entries saved before notes and payees were capitalised. */
+    @Query(
+        "UPDATE expense SET note = UPPER(SUBSTR(note, 1, 1)) || SUBSTR(note, 2), " +
+            "payee = CASE WHEN INSTR(payee, '@') > 0 THEN payee ELSE UPPER(SUBSTR(payee, 1, 1)) || SUBSTR(payee, 2) END"
+    )
+    suspend fun capitaliseText()
+
+    @Insert suspend fun insert(e: Expense): Long
+    @Insert suspend fun insertAll(e: List<Expense>)
+    @Upsert suspend fun upsert(e: Expense): Long
+    @Delete suspend fun delete(e: Expense)
+    @Query("UPDATE expense SET categoryId = NULL WHERE categoryId = :categoryId") suspend fun clearCategory(categoryId: Long)
+    @Query("UPDATE expense SET accountId = NULL WHERE accountId = :accountId") suspend fun clearAccount(accountId: Long)
+    @Query("DELETE FROM expense") suspend fun deleteAll()
+}
+
+@Dao
+interface CategoryDao {
+    @Query("SELECT * FROM category ORDER BY sortOrder, name") fun observeAll(): Flow<List<Category>>
+    @Query("SELECT * FROM category ORDER BY sortOrder, name") suspend fun all(): List<Category>
+    @Insert suspend fun insertAll(c: List<Category>)
+    @Upsert suspend fun upsert(c: Category): Long
+    @Delete suspend fun delete(c: Category)
+    @Query("DELETE FROM category") suspend fun deleteAll()
+}
+
+@Dao
+interface AccountDao {
+    @Query("SELECT * FROM account ORDER BY id") fun observeAll(): Flow<List<Account>>
+    @Query("SELECT * FROM account ORDER BY id") suspend fun all(): List<Account>
+    @Upsert suspend fun upsert(a: Account): Long
+    @Insert suspend fun insertAll(a: List<Account>)
+    @Delete suspend fun delete(a: Account)
+    @Query("DELETE FROM account") suspend fun deleteAll()
+}
+
+@Dao
+interface BudgetDao {
+    @Query("SELECT * FROM budget") fun observeAll(): Flow<List<Budget>>
+    @Query("SELECT * FROM budget") suspend fun all(): List<Budget>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(b: Budget)
+    @Insert suspend fun insertAll(b: List<Budget>)
+    @Query("DELETE FROM budget WHERE categoryId IS :categoryId") suspend fun remove(categoryId: Long?)
+    @Query("DELETE FROM budget") suspend fun deleteAll()
+
+    /** The unique index ignores NULLs, so the overall budget is replaced by hand. */
+    @Transaction
+    suspend fun set(categoryId: Long?, amountPaise: Long?) {
+        remove(categoryId)
+        if (amountPaise != null && amountPaise > 0) put(Budget(categoryId = categoryId, amountPaise = amountPaise))
+    }
+}
+
+@Dao
+interface RecurringDao {
+    @Query("SELECT * FROM recurring ORDER BY nextDueEpochDay") fun observeAll(): Flow<List<RecurringRule>>
+    @Query("SELECT * FROM recurring") suspend fun all(): List<RecurringRule>
+    @Query("SELECT * FROM recurring WHERE active = 1 AND nextDueEpochDay <= :today") suspend fun due(today: Long): List<RecurringRule>
+    @Query("SELECT * FROM recurring WHERE id = :id") suspend fun get(id: Long): RecurringRule?
+    @Upsert suspend fun upsert(r: RecurringRule): Long
+    @Insert suspend fun insertAll(r: List<RecurringRule>)
+    @Delete suspend fun delete(r: RecurringRule)
+    @Query("DELETE FROM recurring") suspend fun deleteAll()
+}
