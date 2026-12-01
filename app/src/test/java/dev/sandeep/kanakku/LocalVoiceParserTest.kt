@@ -158,6 +158,15 @@ class LocalVoiceParserTest {
         assertEquals("Dinner Paragon", r.payee)
     }
 
+    @Test fun splitPartnerIsNotThePayee() {
+        val r = p("I split a biriyani with medha yesterday for 150")
+        assertEquals(7500L, r.amountPaise)
+        assertEquals("Biriyani", r.payee)
+        assertEquals("Food", r.category)
+        assertEquals(today.minusDays(1), r.date)
+        assertEquals("Split 2 ways with Medha: 150 ÷ 2", r.note)
+    }
+
     @Test fun splitWithOnePerson() {
         assertEquals(30000L, p("split with arun movie 600 yesterday").amountPaise)
     }

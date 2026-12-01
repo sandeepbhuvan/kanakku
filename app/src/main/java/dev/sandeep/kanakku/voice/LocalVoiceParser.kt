@@ -109,9 +109,9 @@ object LocalVoiceParser {
         // "split it with Sandeep, Medha and Mishal": the speaker's share = total ÷ (names + 1)
         val sw = t.indexOfFirst { it in SPLIT }
         if (sw >= 0) {
-            var k = sw + 1
-            while (t.getOrNull(k) in setOf("it", "the", "bill", "this", "that", "equally")) k++
-            if (t.getOrNull(k) == "with") {
+            // "with" may come a few words later: "split a biriyani with Medha" (the words between are the item)
+            val k = (sw + 1..minOf(sw + 6, t.size - 1)).firstOrNull { t[it] == "with" } ?: -1
+            if (k > 0) {
                 val names = mutableListOf<String>()
                 var e = k + 1
                 while (e < t.size) {
@@ -128,7 +128,9 @@ object LocalVoiceParser {
                     val who = names.joinToString(", ") { it.replaceFirstChar { c -> c.titlecase() } }
                     notes += "Split $n ways with $who: ${fmt(big)} ÷ $n"
                     t[bigIdx] = fmt(Math.round(big / n * 100) / 100.0)
-                    repeat(e - sw) { t.removeAt(sw) } // drop "split it with …names" so they don't become the payee
+                    // Drop "with …names" and "split" so the people never become the payee; keep the item words between.
+                    repeat(e - k) { t.removeAt(k) }
+                    t.removeAt(sw)
                     if (sw > 0 && t.getOrNull(sw - 1) in setOf("i", "we")) t.removeAt(sw - 1)
                     return t to notes.joinToString(", ")
                 }
@@ -520,7 +522,7 @@ object LocalVoiceParser {
         "and", "of", "from", "by", "using", "with", "via", "through", "was", "is", "it", "just", "today", "expense", "bought",
         "buy", "got", "received", "credited", "rupees", "rs", "₹", "inr", "add", "added", "record", "around", "about",
         "koduthu", "kodutthu", "koduthathu", "chilavu", "chelavu", "chilavaayi", "vaangi", "vangi", "ninnu", "kitti", "kitty",
-        "aayi", "ayi", "il", "nu", "kku", "ku", "um", "oru", "ok", "okay",
+        "aayi", "ayi", "il", "nu", "kku", "ku", "um", "oru", "ok", "okay", "it", "bill", "this", "that", "equally",
         "കൊടുത്തു", "ചെലവ്", "ചിലവ്", "വാങ്ങി", "നിന്ന്", "കിട്ടി", "ആയി", "ഒരു", "രൂപ", "രൂപയ്ക്ക്",
     )
 }

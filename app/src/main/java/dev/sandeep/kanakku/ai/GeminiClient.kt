@@ -194,7 +194,7 @@ Rules:
 - calc: if they say a sum, write it with digits and + - * / only, else null. "23000 by 4" or "23000 divided by 4" → "23000/4"; "15k split between 3" → "15000/3"; "half of 500" → "500/2"; "3 into 40" (Indian English) → "3*40"; "200 plus 50" → "200+50". Also give amount as your own result.
 - Splitting with named people means the speaker's share: divide by the number of people named plus the speaker. "1200, split with Sandeep, Medha and Mishal" → calc "1200/4", note "Split 4 ways with Sandeep, Medha, Mishal". The same for Manglish ("Sandeepum Medhayum aayi share cheythu" → 3 ways). If they say the total is their own share already, don't divide.
 - type: CREDIT only if they received money (salary, refund, cashback, "got", "kitti", "credited"); otherwise DEBIT.
-- payee: the shop, place, app or person, short, written in English letters (transliterate Malayalam names).
+- payee: the shop, place or app they paid, short, written in English letters (transliterate Malayalam names). A person only if they actually paid that person ("gave Arun 500"). People they split the bill with are never the payee: then use the shop, or else the item ("Biriyani").
 - note: anything else useful in a few words, else null.
 - category: exactly one of the allowed values; use "Others" if unsure, "Income" for money received.
 - account: one of the allowed values only if they said how they paid (cash, a bank, a card, GPay/UPI), else null.

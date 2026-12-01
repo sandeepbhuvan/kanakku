@@ -36,7 +36,7 @@ class WavRecorder {
         var floor = 0.0
         var floorSamples = 0
         var speechStarted = false
-        var quietMs = 0
+
         var elapsedMs = 0
         var end = End.MAX_LENGTH
         RandomAccessFile(out, "rw").use { f ->
@@ -63,10 +63,9 @@ class WavRecorder {
                     val threshold = maxOf(floor * 2.5, 350.0)
                     onLevel((rms / 6000.0).coerceIn(0.0, 1.0).toFloat())
 
-                    if (rms > threshold) { speechStarted = true; quietMs = 0 } else if (speechStarted) quietMs += n * 1000 / RATE
-                    if (speechStarted && quietMs >= SILENCE_MS) { end = End.SILENCE; break }
-                    if (!speechStarted && elapsedMs >= NO_SPEECH_MS) { end = End.NO_SPEECH; break }
-                    if (elapsedMs >= MAX_MS) { end = End.MAX_LENGTH; break }
+                    if (rms > threshold) speechStarted = true
+                    // No auto-stop on pauses: people pause mid-sentence. Recording ends when ✓ is tapped.
+                    if (elapsedMs >= MAX_MS) { end = if (speechStarted) End.MAX_LENGTH else End.NO_SPEECH; break }
                 }
             } finally {
                 runCatching { rec.stop() }
@@ -90,8 +89,6 @@ class WavRecorder {
     companion object {
         const val RATE = 16000
         private const val CHUNK = 1600 // 100 ms
-        private const val SILENCE_MS = 1500
-        private const val NO_SPEECH_MS = 7000
-        private const val MAX_MS = 30000
+        private const val MAX_MS = 60000
     }
 }

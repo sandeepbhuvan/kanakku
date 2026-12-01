@@ -32,7 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -230,10 +230,10 @@ class VoiceCaptureActivity : ComponentActivity() {
         Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(88.dp).scale(scale).clip(CircleShape).background(K.lavenderStrong.copy(alpha = 0.25f)))
             Box(Modifier.size(80.dp).clip(CircleShape).background(K.mintStrong).clickable { recorder?.stop() }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Stop, "Stop recording", tint = K.onMintStrong, modifier = Modifier.size(36.dp))
+                Icon(Icons.Rounded.Check, "Done, use this recording", tint = K.onMintStrong, modifier = Modifier.size(36.dp))
             }
         }
-        Text("Stops by itself when you pause. Tap the button to finish now.", style = MaterialTheme.typography.bodySmall, color = K.ink)
+        Text("Take your time. Tap ✓ when you're done.", style = MaterialTheme.typography.bodySmall, color = K.ink)
     }
 
     @Composable
