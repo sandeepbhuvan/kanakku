@@ -95,7 +95,10 @@ class VoiceCaptureActivity : ComponentActivity() {
         finish()
     }
 
+    private var askingPermission = false
+
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        askingPermission = false
         if (ok) start() else { Toast.makeText(this, "Kanakku needs the microphone to record expenses", Toast.LENGTH_LONG).show(); finish() }
     }
 
@@ -108,7 +111,22 @@ class VoiceCaptureActivity : ComponentActivity() {
         }
         app.scope.launch { app.catchUp() }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) start()
-        else askMic.launch(Manifest.permission.RECORD_AUDIO)
+        else { askingPermission = true; askMic.launch(Manifest.permission.RECORD_AUDIO) }
+    }
+
+    /** Leaving for another app without saving throws the draft away, so the next mic tap starts fresh. */
+    override fun onStop() {
+        super.onStop()
+        if (!saved && !askingPermission && !isChangingConfigurations && !isFinishing) cancel()
+    }
+
+    /** A new mic tap while an old sheet is still around: drop the old one and record again. */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        if (askingPermission || saved) return
+        work?.cancel(); recorder?.stop(); clip?.delete(); clip = null
+        phase = Phase.Starting
+        start()
     }
 
     private fun start() { work = lifecycleScope.launch { record() } }
