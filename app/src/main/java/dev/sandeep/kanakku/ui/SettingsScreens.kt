@@ -428,25 +428,53 @@ fun BudgetsScreen(onBack: () -> Unit) {
     val budgets by remember { app.db.budgets().observeAll() }.collectAsState(emptyList())
     Scaffold(containerColor = K.background, topBar = { KTopBar("Monthly budgets", onBack = onBack) }) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Text("Budgets repeat every month. Leave a box empty for no budget.", color = K.inkMuted, style = MaterialTheme.typography.bodyMedium) }
-            item { BudgetField("Overall", null, budgets.firstOrNull { it.categoryId == null }?.amountPaise) { v -> scope.launch { app.db.budgets().set(null, v) } } }
-            items(categories.filter { it.name != "Income" }, key = { it.id }) { c ->
-                BudgetField(c.name, c, budgets.firstOrNull { it.categoryId == c.id }?.amountPaise) { v -> scope.launch { app.db.budgets().set(c.id, v) } }
+            val spendCats = categories.filter { it.name != "Income" }
+            val overall = budgets.firstOrNull { it.categoryId == null }?.amountPaise
+            val catBudgets = budgets.filter { b -> b.categoryId != null && spendCats.any { it.id == b.categoryId } }
+            val biggest = catBudgets.maxByOrNull { it.amountPaise }
+            val catTotal = catBudgets.sumOf { it.amountPaise }
+            item { Text("Budgets repeat every month. Leave a box empty for no budget. A category's budget can't be more than the monthly budget.",
+                color = K.inkMuted, style = MaterialTheme.typography.bodyMedium) }
+            item {
+                BudgetField("Monthly", null, overall, check = { v ->
+                    if (v != null && biggest != null && v < biggest.amountPaise)
+                        "At least ${Money.format(biggest.amountPaise)}, the ${spendCats.firstOrNull { it.id == biggest.categoryId }?.name ?: "largest category"} budget"
+                    else null
+                }) { v -> scope.launch { app.db.budgets().set(null, v) } }
+            }
+            if (overall != null && catTotal > overall) item {
+                Text("Category budgets add up to ${Money.format(catTotal)}, more than the monthly ${Money.format(overall)}.",
+                    color = K.negative, style = MaterialTheme.typography.bodySmall)
+            }
+            items(spendCats, key = { it.id }) { c ->
+                BudgetField(c.name, c, budgets.firstOrNull { it.categoryId == c.id }?.amountPaise, check = { v ->
+                    if (v != null && overall != null && v > overall) "Can't be more than the monthly ${Money.format(overall)}" else null
+                }) { v -> scope.launch { app.db.budgets().set(c.id, v) } }
             }
         }
     }
 }
 
 @Composable
-private fun BudgetField(label: String, c: Category?, current: Long?, onSet: (Long?) -> Unit) {
-    var text by remember(current) { mutableStateOf(current?.let { Money.inputText(it) } ?: "") }
+private fun BudgetField(label: String, c: Category?, current: Long?, check: (Long?) -> String?, onSet: (Long?) -> Unit) {
+    // Keyed on the field, not the saved value: an invalid entry stays on screen with its error instead of snapping back.
+    var text by remember { mutableStateOf(current?.let { Money.inputText(it) } ?: "") }
+    val error = check(Money.parseInput(text))
     KCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (c != null) CategoryBadge(c, 32.dp)
             Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            OutlinedTextField(text, { v -> text = v.filter { it.isDigit() }; onSet(Money.parseInput(text)) },
-                prefix = { Text("₹ ") }, singleLine = true, modifier = Modifier.weight(1f),
+            OutlinedTextField(text, { v ->
+                text = v.filter { it.isDigit() }
+                val value = Money.parseInput(text)
+                if (check(value) == null) onSet(value)
+            },
+                prefix = { Text("₹ ") }, singleLine = true, modifier = Modifier.weight(1f), isError = error != null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        }
+        if (error != null) {
+            VSpace(6.dp)
+            Text(error, color = K.negative, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

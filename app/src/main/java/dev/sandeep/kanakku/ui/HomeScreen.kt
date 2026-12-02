@@ -37,6 +37,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.cos
+import kotlin.math.sin
 import dev.sandeep.kanakku.app
 import dev.sandeep.kanakku.data.AppSettings
 import dev.sandeep.kanakku.data.TxType
@@ -122,22 +137,75 @@ fun HomeScreen(
             KCard {
                 Text("Where it went", style = MaterialTheme.typography.titleMedium)
                 VSpace(12.dp)
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val slices = byCat.map { (id, v) -> Slice(v.first, categories.firstOrNull { it.id == id }?.tint(K.dark) ?: K.outline) }
+                var hover by remember(month) { mutableStateOf<Int?>(null) }
+                if (hover != null && hover!! !in slices.indices) hover = null
+                val density = LocalDensity.current
+                val ringPx = with(density) { 22.dp.toPx() }
+                val donutPx = with(density) { 180.dp.toPx() }
+                var bubble by remember { mutableStateOf(IntSize.Zero) }
+                val open = { i: Int -> hover = null; onCategory(byCat[i].key ?: -1L) }
+                BoxWithConstraints(Modifier.fillMaxWidth().height(220.dp)) {
+                    val w = constraints.maxWidth
+                    val h = constraints.maxHeight
                     Donut(
-                        byCat.map { (id, v) -> Slice(v.first, categories.firstOrNull { it.id == id }?.tint(K.dark) ?: K.outline) },
-                        Modifier.size(180.dp),
+                        slices,
+                        Modifier.size(180.dp).align(Alignment.Center).pointerInput(slices) {
+                            detectTapGestures(
+                                // Press and hold = "hover": shows the tooltip and keeps it after you let go.
+                                onPress = { p ->
+                                    val before = hover
+                                    sliceAt(p, size, ringPx, slices)?.let { hover = it }
+                                    if (!tryAwaitRelease()) hover = before
+                                },
+                                onLongPress = { p -> hover = sliceAt(p, size, ringPx, slices) ?: hover },
+                                // A plain tap opens that category's entries.
+                                onTap = { p -> sliceAt(p, size, ringPx, slices)?.let(open) ?: run { hover = null } },
+                            )
+                        },
+                        selected = hover,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("Spent", style = MaterialTheme.typography.labelMedium, color = K.inkMuted)
                             Text(Money.format(spent), style = Amount.tile, color = K.ink)
                         }
                     }
+                    hover?.let { i ->
+                        val (id, v) = byCat[i]
+                        val name = categories.firstOrNull { it.id == id }?.name ?: "Uncategorised"
+                        val theta = Math.toRadians(sliceMidAngle(i, slices).toDouble())
+                        val rOut = (donutPx - ringPx * 1.4f) / 2f + ringPx
+                        val ax = w / 2f + (sin(theta) * rOut).toFloat()
+                        val ay = h / 2f - (cos(theta) * rOut).toFloat()
+                        // Sit the bubble just outside the ring, on the slice's side, kept inside the card.
+                        val x = (ax - bubble.width / 2f + sin(theta).toFloat() * bubble.width / 2f).toInt()
+                            .coerceIn(0, (w - bubble.width).coerceAtLeast(0))
+                        val y = (ay - bubble.height / 2f - cos(theta).toFloat() * bubble.height / 2f).toInt()
+                            .coerceIn(0, (h - bubble.height).coerceAtLeast(0))
+                        Row(
+                            Modifier.offset { IntOffset(x, y) }.onSizeChanged { bubble = it }
+                                .clip(RoundedCornerShape(12.dp)).background(K.ink).clickable { open(i) }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(slices[i].color))
+                            Column {
+                                Text(name, style = MaterialTheme.typography.labelLarge, color = K.background, fontWeight = FontWeight.SemiBold)
+                                Text("${Money.format(v.first)} · ${if (spent > 0) v.first * 100 / spent else 0}% · ${v.second} ${if (v.second == 1) "entry" else "entries"}",
+                                    style = MaterialTheme.typography.labelSmall, color = K.background)
+                            }
+                            Text("›", style = MaterialTheme.typography.titleMedium, color = K.background)
+                        }
+                    }
                 }
-                if (byCat.isEmpty()) {
-                    VSpace(12.dp)
-                    Text("Nothing spent this month yet. Tap the mic and say what you spent.", color = K.inkMuted,
-                        style = MaterialTheme.typography.bodyMedium)
-                }
+                VSpace(4.dp)
+                Text(
+                    if (byCat.isEmpty()) "Nothing spent this month yet. Tap the mic and say what you spent."
+                    else "Hold a slice for details, tap it to see the entries.",
+                    color = K.inkMuted, style = if (byCat.isEmpty()) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.fillMaxWidth(), textAlign = if (byCat.isEmpty()) TextAlign.Start else TextAlign.Center,
+                )
             }
         }
         items(byCat, key = { it.key ?: -1L }) { (id, v) ->

@@ -115,23 +115,58 @@ fun BudgetBar(spent: Long, budget: Long, modifier: Modifier = Modifier, color: C
 
 data class Slice(val value: Long, val color: Color)
 
+/** Which slice is under [p] in a [Donut] of [size] px, or null when [p] is off the ring. */
+fun sliceAt(p: Offset, size: androidx.compose.ui.unit.IntSize, ringPx: Float, slices: List<Slice>): Int? {
+    if (slices.isEmpty()) return null
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val dx = p.x - cx
+    val dy = p.y - cy
+    val dist = kotlin.math.sqrt(dx * dx + dy * dy)
+    val r = (minOf(size.width, size.height) - ringPx * 1.4f) / 2f
+    if (dist < r - ringPx * 1.6f || dist > r + ringPx * 1.6f) return null
+    val angle = ((Math.toDegrees(kotlin.math.atan2(dy, dx).toDouble()) + 90 + 360) % 360).toFloat()
+    val total = slices.sumOf { it.value }.coerceAtLeast(1)
+    var acc = 0f
+    slices.forEachIndexed { i, s ->
+        acc += 360f * s.value / total
+        if (angle < acc) return i
+    }
+    return slices.lastIndex
+}
+
+/** Mid-angle of slice [i] in degrees, 0 = top, clockwise. */
+fun sliceMidAngle(i: Int, slices: List<Slice>): Float {
+    val total = slices.sumOf { it.value }.coerceAtLeast(1)
+    val before = slices.take(i).sumOf { it.value }
+    return 360f * (before + slices[i].value / 2f) / total
+}
+
 @Composable
-fun Donut(slices: List<Slice>, modifier: Modifier = Modifier, thickness: Dp = 22.dp, center: @Composable () -> Unit = {}) {
+fun Donut(
+    slices: List<Slice>, modifier: Modifier = Modifier, thickness: Dp = 22.dp, selected: Int? = null,
+    center: @Composable () -> Unit = {},
+) {
     val total = slices.sumOf { it.value }.coerceAtLeast(1)
     val empty = K.surfaceSunk
     val gap = if (slices.size > 1) 2f else 0f
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             val stroke = thickness.toPx()
-            val d = size.minDimension - stroke
+            // Leave room for the selected slice to grow outward.
+            val d = size.minDimension - stroke * 1.4f
             val topLeft = Offset((size.width - d) / 2, (size.height - d) / 2)
             if (slices.isEmpty()) {
                 drawArc(empty, 0f, 360f, false, topLeft, Size(d, d), style = Stroke(stroke))
             } else {
                 var start = -90f
-                for (s in slices) {
+                slices.forEachIndexed { i, s ->
                     val sweep = 360f * s.value / total
-                    drawArc(s.color, start + gap / 2, (sweep - gap).coerceAtLeast(0.5f), false, topLeft, Size(d, d), style = Stroke(stroke))
+                    val on = selected == null || selected == i
+                    drawArc(
+                        s.color.copy(alpha = if (on) 1f else 0.35f), start + gap / 2, (sweep - gap).coerceAtLeast(0.5f), false,
+                        topLeft, Size(d, d), style = Stroke(if (selected == i) stroke * 1.4f else stroke),
+                    )
                     start += sweep
                 }
             }
