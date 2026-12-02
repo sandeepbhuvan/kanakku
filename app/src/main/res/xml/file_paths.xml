@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Bill photos taken from the Split tab; temporary. -->
+    <cache-path name="bills" path="bills/" />
+</paths>

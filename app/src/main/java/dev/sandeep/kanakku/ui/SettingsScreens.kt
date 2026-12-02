@@ -123,8 +123,10 @@ fun SettingsScreen(settings: AppSettings, padding: PaddingValues, onOpen: (Strin
         item { NavRow("Accounts", "Banks, cards, cash, wallets") { onOpen("accounts") } }
         item { NavRow("Categories", "Add, rename, recolour") { onOpen("categories") } }
         item { NavRow("Monthly budgets", "Overall and per category") { onOpen("budgets") } }
+        item { NavRow("People and groups", "Who you usually split bills with") { onOpen("people") } }
         item { SectionLabel("Import and backup") }
         item { NavRow("Import this month's bank SMS", if (settings.smsImportDone) "Done once; you can import again" else "Share or paste them in; edit each one after") { onOpen("sms") } }
+        item { NavRow("Import from Excel, CSV or JSON", "Adds entries. You choose what happens on days that already have some") { onOpen("import") } }
         item { NavRow("Back up to a file", "Move your data to another phone") { exportLauncher.launch("kanakku-${LocalDate.now()}.kanakku.json") } }
         item { NavRow("Restore from a file", "Replaces everything on this phone") { importLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*")) } }
         item { SectionLabel("Look") }
@@ -134,7 +136,7 @@ fun SettingsScreen(settings: AppSettings, padding: PaddingValues, onOpen: (Strin
             }
         }
         item {
-            Text("Everything stays on this phone. Voice clips and SMS the phone can't read go to Google's Gemini only when you've added a key.",
+            Text("Everything stays on this phone. Voice clips, bank SMS the phone can't read, and what you give the Split tab (text, voice, bill photos) go to Google's Gemini only when you've added a key.",
                 style = MaterialTheme.typography.bodySmall, color = K.inkMuted, modifier = Modifier.padding(top = 16.dp))
         }
     }
@@ -220,7 +222,7 @@ fun ApiKeyScreen(onBack: () -> Unit, onboarding: Boolean = false) {
             }
             KCard(color = K.lavender) {
                 Text("What gets sent to Google", style = MaterialTheme.typography.titleSmall)
-                Text("Your voice clips, and bank SMS the phone can't read by itself (you can turn that off). On the free tier Google may use what you send to improve its products. Nothing else leaves your phone.",
+                Text("Your voice clips, bank SMS the phone can't read by itself (you can turn that off), and the text, voice or bill photo you give the Split tab. On the free tier Google may use what you send to improve its products. Nothing else leaves your phone.",
                     style = MaterialTheme.typography.bodyMedium)
             }
             OutlinedTextField(key, { key = it.trim() }, label = { Text(if (settings.hasApiKey) "Replace key" else "API key") },

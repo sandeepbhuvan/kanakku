@@ -158,7 +158,7 @@ class AppContainer(val context: Context) {
         val res = DateResolver.resolveLocal(r.date, r.time, now)
         return Draft(
             amountPaise = r.amountPaise, type = r.type, payee = r.payee, note = r.note,
-            categoryId = categories.firstOrNull { it.name == r.category }?.id,
+            categoryId = (categories.firstOrNull { it.name == r.category } ?: others(categories))?.id,
             accountId = r.accountId, dateTime = res.dateTime, inFuture = res.inFuture,
             source = Source.VOICE_OFFLINE, rawText = text,
         )
@@ -170,11 +170,14 @@ class AppContainer(val context: Context) {
             amountPaise = p.amount?.let { Money.toPaise(it) },
             type = if (p.type.equals("CREDIT", true)) TxType.CREDIT else TxType.DEBIT,
             payee = p.payee.orEmpty().capFirst(), note = p.note.orEmpty().capFirst(),
-            categoryId = cats.firstOrNull { it.name.equals(p.category, true) }?.id,
+            categoryId = (cats.firstOrNull { it.name.equals(p.category, true) } ?: others(cats))?.id,
             accountId = accs.firstOrNull { it.displayName().equals(p.account, true) }?.id,
             dateTime = res.dateTime, inFuture = res.inFuture, rawText = p.transcript.orEmpty(),
         )
     }
+
+    /** The fallback when nothing matched: your "Others" category, or null (then you must pick one). */
+    fun others(cats: List<Category>): Category? = cats.firstOrNull { it.name.equals("Others", true) }
 
     private fun aliases(accounts: List<Account>) = accounts.map { a ->
         val words = mutableListOf<String>()

@@ -10,13 +10,17 @@ import kotlinx.serialization.json.Json
 @Serializable
 data class BackupFile(
     val app: String = "kanakku",
-    val version: Int = 1,
+    val version: Int = 2,
     val createdAt: String,
     val categories: List<Category>,
     val accounts: List<Account>,
     val budgets: List<Budget>,
     val recurring: List<RecurringRule>,
     val expenses: List<Expense>,
+    // Version 2. Older backups have none.
+    val people: List<Person> = emptyList(),
+    val groups: List<SplitGroup> = emptyList(),
+    val groupMembers: List<GroupMember> = emptyList(),
 )
 
 object Backup {
@@ -30,6 +34,9 @@ object Backup {
             budgets = db.budgets().all(),
             recurring = db.recurring().all(),
             expenses = db.expenses().all().map { it.copy(clipPath = null) },
+            people = db.people().people(),
+            groups = db.people().groups(),
+            groupMembers = db.people().members(),
         )
         context.contentResolver.openOutputStream(to, "wt")!!.use { it.write(json.encodeToString(BackupFile.serializer(), file).toByteArray()) }
         return file.expenses.size
@@ -37,7 +44,11 @@ object Backup {
 
     fun read(context: Context, from: Uri): BackupFile {
         val text = context.contentResolver.openInputStream(from)!!.use { it.readBytes().decodeToString() }
-        val f = json.decodeFromString(BackupFile.serializer(), text)
+        return parse(text)
+    }
+
+    fun parse(text: String): BackupFile {
+        val f = json.decodeFromString(BackupFile.serializer(), text.removePrefix("﻿"))
         require(f.app == "kanakku") { "This isn't a Kanakku backup" }
         return f
     }
@@ -51,5 +62,9 @@ object Backup {
         db.budgets().insertAll(f.budgets)
         db.recurring().insertAll(f.recurring)
         db.expenses().insertAll(f.expenses)
+        db.people().deleteAllMembers(); db.people().deleteAllGroups(); db.people().deleteAllPeople()
+        db.people().insertPeople(f.people)
+        db.people().insertGroups(f.groups)
+        db.people().insertMembers(f.groupMembers)
     }
 }

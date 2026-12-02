@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 
 enum class TxType { DEBIT, CREDIT }
 
-enum class Source { MANUAL, VOICE_AI, VOICE_OFFLINE, SMS, RECURRING }
+enum class Source { MANUAL, VOICE_AI, VOICE_OFFLINE, SMS, RECURRING, IMPORT }
 
 enum class AccountMode(val label: String, val needsBank: Boolean) {
     CASH("Cash", false),
@@ -100,3 +100,27 @@ data class RecurringRule(
     val nextDueEpochDay: Long,
     val active: Boolean = true,
 )
+
+/** Someone you split bills with. "Me" is never stored. */
+@Serializable
+@Entity(tableName = "person")
+data class Person(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+)
+
+/** A named set of people, e.g. "Flatmates". */
+@Serializable
+@Entity(tableName = "split_group")
+data class SplitGroup(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+)
+
+@Serializable
+@Entity(
+    tableName = "group_member",
+    primaryKeys = ["groupId", "personId"],
+    indices = [Index("personId")],
+)
+data class GroupMember(val groupId: Long, val personId: Long)

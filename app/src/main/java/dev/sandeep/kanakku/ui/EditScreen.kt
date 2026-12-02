@@ -102,10 +102,12 @@ fun EditScreen(id: Long, onDone: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Button(onClick = {
                     tried = true
-                    if (d.amountPaise == null) return@Button
+                    if (d.amountPaise == null || d.categoryId == null) return@Button
                     scope.launch { app.save(d); Widgets.refresh(ctx); onDone() }
                 }) { Text("Save") }
             }
+            if (tried && d.amountPaise == null) Text("Add an amount first.", color = K.negative)
+            else if (tried && d.categoryId == null) Text("Pick a category.", color = K.negative)
         }
     }
 

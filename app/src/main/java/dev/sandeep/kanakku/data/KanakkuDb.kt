@@ -1,15 +1,20 @@
 package dev.sandeep.kanakku.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.withTransaction
 
 @Database(
-    entities = [Expense::class, Category::class, Account::class, Budget::class, RecurringRule::class],
-    version = 1,
+    entities = [
+        Expense::class, Category::class, Account::class, Budget::class, RecurringRule::class,
+        Person::class, SplitGroup::class, GroupMember::class,
+    ],
+    version = 2,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)], // 2: people and groups for splits
 )
 abstract class KanakkuDb : RoomDatabase() {
     abstract fun expenses(): ExpenseDao
@@ -17,6 +22,7 @@ abstract class KanakkuDb : RoomDatabase() {
     abstract fun accounts(): AccountDao
     abstract fun budgets(): BudgetDao
     abstract fun recurring(): RecurringDao
+    abstract fun people(): PeopleDao
 
     /** Adds the default categories and a Cash account on first run. */
     suspend fun seedIfEmpty() = withTransaction {

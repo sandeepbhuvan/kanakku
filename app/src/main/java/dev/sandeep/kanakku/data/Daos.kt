@@ -87,6 +87,7 @@ interface ExpenseDao {
     @Query("UPDATE expense SET categoryId = NULL WHERE categoryId = :categoryId") suspend fun clearCategory(categoryId: Long)
     @Query("UPDATE expense SET accountId = NULL WHERE accountId = :accountId") suspend fun clearAccount(accountId: Long)
     @Query("DELETE FROM expense") suspend fun deleteAll()
+    @Query("DELETE FROM expense WHERE timestamp >= :from AND timestamp < :to") suspend fun deleteBetween(from: Long, to: Long)
 }
 
 @Dao
@@ -136,4 +137,33 @@ interface RecurringDao {
     @Insert suspend fun insertAll(r: List<RecurringRule>)
     @Delete suspend fun delete(r: RecurringRule)
     @Query("DELETE FROM recurring") suspend fun deleteAll()
+}
+
+@Dao
+interface PeopleDao {
+    @Query("SELECT * FROM person ORDER BY name COLLATE NOCASE") fun observePeople(): Flow<List<Person>>
+    @Query("SELECT * FROM person ORDER BY name COLLATE NOCASE") suspend fun people(): List<Person>
+    @Query("SELECT * FROM split_group ORDER BY name COLLATE NOCASE") fun observeGroups(): Flow<List<SplitGroup>>
+    @Query("SELECT * FROM split_group ORDER BY name COLLATE NOCASE") suspend fun groups(): List<SplitGroup>
+    @Query("SELECT * FROM group_member") fun observeMembers(): Flow<List<GroupMember>>
+    @Query("SELECT * FROM group_member") suspend fun members(): List<GroupMember>
+
+    @Upsert suspend fun upsert(p: Person): Long
+    @Upsert suspend fun upsert(g: SplitGroup): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun addMember(m: GroupMember)
+    @Delete suspend fun removeMember(m: GroupMember)
+    @Insert suspend fun insertPeople(p: List<Person>)
+    @Insert suspend fun insertGroups(g: List<SplitGroup>)
+    @Insert suspend fun insertMembers(m: List<GroupMember>)
+
+    @Query("DELETE FROM group_member WHERE personId = :id") suspend fun dropPersonFromGroups(id: Long)
+    @Query("DELETE FROM group_member WHERE groupId = :id") suspend fun clearGroup(id: Long)
+    @Query("DELETE FROM person WHERE id = :id") suspend fun deletePersonRow(id: Long)
+    @Query("DELETE FROM split_group WHERE id = :id") suspend fun deleteGroupRow(id: Long)
+    @Query("DELETE FROM person") suspend fun deleteAllPeople()
+    @Query("DELETE FROM split_group") suspend fun deleteAllGroups()
+    @Query("DELETE FROM group_member") suspend fun deleteAllMembers()
+
+    @Transaction suspend fun deletePerson(id: Long) { dropPersonFromGroups(id); deletePersonRow(id) }
+    @Transaction suspend fun deleteGroup(id: Long) { clearGroup(id); deleteGroupRow(id) }
 }

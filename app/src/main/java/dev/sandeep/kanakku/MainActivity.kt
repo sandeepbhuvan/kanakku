@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Autorenew
@@ -109,6 +110,7 @@ class MainActivity : ComponentActivity() {
 private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     HOME("home", "Home", Icons.Rounded.DonutLarge),
     EXPENSES("expenses", "Expenses", Icons.AutoMirrored.Rounded.ReceiptLong),
+    SPLIT("split", "Split", Icons.AutoMirrored.Rounded.CallSplit),
     RECURRING("recurring", "Recurring", Icons.Rounded.Autorenew),
     SETTINGS("settings", "Settings", Icons.Rounded.Settings),
 }
@@ -125,6 +127,8 @@ private fun AppRoot(settings: AppSettings, incoming: MutableStateFlow<Intent?>) 
     var newRule by remember { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
     val pending by incoming.collectAsState()
+    // Lives as long as the app is open: swiping between tabs keeps a split in progress; nothing is stored.
+    val split: dev.sandeep.kanakku.split.SplitViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
 
     LaunchedEffect(pending) {
         val i = pending ?: return@LaunchedEffect
@@ -139,7 +143,7 @@ private fun AppRoot(settings: AppSettings, incoming: MutableStateFlow<Intent?>) 
         }
     }
 
-    // The four tabs live in one swipeable pager; other screens stack on top through the NavHost.
+    // The tabs live in one swipeable pager; other screens stack on top through the NavHost.
     val pager = rememberPagerState { Tab.entries.size }
     val scope = rememberCoroutineScope()
     fun goTo(t: Tab) = scope.launch { pager.animateScrollToPage(t.ordinal) }
@@ -182,6 +186,7 @@ private fun AppRoot(settings: AppSettings, incoming: MutableStateFlow<Intent?>) 
                         Tab.HOME -> HomeScreen(month, { month = it }, settings, pad,
                             onCategory = { categoryFilter = it; goTo(Tab.EXPENSES) }, onOpen = { nav.navigate(it) })
                         Tab.EXPENSES -> ExpensesScreen(month, { month = it }, categoryFilter, { categoryFilter = it }, pad, snackbar) { nav.navigate("edit/$it") }
+                        Tab.SPLIT -> dev.sandeep.kanakku.split.SplitScreen(split, pad) { nav.navigate(it) }
                         Tab.RECURRING -> RecurringScreen(pad, newRule)
                         Tab.SETTINGS -> SettingsScreen(settings, pad) { nav.navigate(it) }
                     }
@@ -192,6 +197,8 @@ private fun AppRoot(settings: AppSettings, incoming: MutableStateFlow<Intent?>) 
             composable("accounts") { AccountsScreen { nav.popBackStack() } }
             composable("categories") { CategoriesScreen { nav.popBackStack() } }
             composable("budgets") { BudgetsScreen { nav.popBackStack() } }
+            composable("people") { dev.sandeep.kanakku.split.PeopleScreen { nav.popBackStack() } }
+            composable("import") { dev.sandeep.kanakku.importer.ImportScreen { nav.popBackStack() } }
             composable("sms") { SmsImportScreen(sharedText) { sharedText = null; nav.popBackStack() } }
         }
     }

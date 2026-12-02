@@ -124,7 +124,13 @@ class VoiceCaptureActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         if (askingPermission || saved) return
+        restart()
+    }
+
+    /** Throws away the current clip and draft and records from scratch (Gemini first, as always). */
+    private fun restart() {
         work?.cancel(); recorder?.stop(); clip?.delete(); clip = null
+        (phase as? Phase.Confirm)?.draft?.clipPath?.let { File(it).delete() }
         phase = Phase.Starting
         start()
     }
@@ -141,7 +147,7 @@ class VoiceCaptureActivity : ComponentActivity() {
         recorder = null
         if (end == WavRecorder.End.NO_SPEECH) {
             file.delete()
-            phase = Phase.Confirm(Draft(source = Source.VOICE_OFFLINE, notice = "Didn't hear anything. Fill it in, or tap Listen again."))
+            phase = Phase.Confirm(Draft(source = Source.VOICE_OFFLINE, notice = "Didn't hear anything. Fill it in, or tap Record again."))
             return
         }
         if (isFinishing) return
@@ -205,7 +211,7 @@ class VoiceCaptureActivity : ComponentActivity() {
                         Text("Understanding…", style = MaterialTheme.typography.titleMedium, color = K.lavenderStrong)
                         CircularProgressIndicator(color = K.lavenderStrong)
                     }
-                    is Phase.Confirm -> Confirm(p.draft, onListenAgain = { work = scope.launch { listenLive() } })
+                    is Phase.Confirm -> Confirm(p.draft, onRecordAgain = { restart() })
                 }
                 if (phase !is Phase.Confirm) {
                     Button(
@@ -237,7 +243,7 @@ class VoiceCaptureActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Confirm(initial: Draft, onListenAgain: () -> Unit) {
+    private fun Confirm(initial: Draft, onRecordAgain: () -> Unit) {
         val categories by remember { app.db.categories().observeAll() }.collectAsState(emptyList())
         val accounts by remember { app.db.accounts().observeAll() }.collectAsState(emptyList())
         var d by remember(initial) { mutableStateOf(initial) }
@@ -252,13 +258,14 @@ class VoiceCaptureActivity : ComponentActivity() {
             ExpenseEditor(d, categories, accounts, { d = it }, highlightMissing = true)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { cancel() }) { Text("Cancel") }
-                if (d.source == Source.VOICE_OFFLINE) OutlinedButton(onClick = onListenAgain) {
-                    Icon(Icons.Rounded.Mic, null, Modifier.size(18.dp)); Text(" Listen again")
+                OutlinedButton(onClick = onRecordAgain) {
+                    Icon(Icons.Rounded.Mic, null, Modifier.size(18.dp)); Text(" Record again")
                 }
                 Box(Modifier.weight(1f))
-                Button(onClick = { tried = true; if (d.amountPaise != null) save(d) }) { Text("Save") }
+                Button(onClick = { tried = true; if (d.amountPaise != null && d.categoryId != null) save(d) }) { Text("Save") }
             }
             if (tried && d.amountPaise == null) Text("Add an amount first.", color = K.negative)
+            else if (tried && d.categoryId == null) Text("Pick a category.", color = K.negative)
         }
     }
 }

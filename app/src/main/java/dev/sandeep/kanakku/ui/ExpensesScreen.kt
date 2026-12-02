@@ -178,6 +178,7 @@ fun ExpenseRow(e: Expense, categories: List<Category>, accounts: List<Account>, 
                     Source.VOICE_AI, Source.VOICE_OFFLINE -> add("voice")
                     Source.SMS -> add("SMS")
                     Source.RECURRING -> add("recurring")
+                    Source.IMPORT -> add("imported")
                     else -> {}
                 }
                 if (e.aiSuggestion != null) add("AI correction waiting")

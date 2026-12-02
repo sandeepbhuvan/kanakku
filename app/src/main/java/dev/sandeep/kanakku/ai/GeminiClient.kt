@@ -95,6 +95,32 @@ class GeminiClient(private val apiKey: String, private val model: String) {
         return json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(SmsItem.serializer()), generate(body))
     }
 
+    // ------------------------------------------------------------ splits
+
+    /**
+     * One call for the Split tab: typed text, a voice clip and/or a bill photo in, items and people out.
+     * The app does all the maths; the model only reads and tidies.
+     */
+    suspend fun parseSplit(
+        text: String?, wav: File?, imageJpeg: ByteArray?, people: List<String>, groups: Map<String, List<String>>, categories: List<String>,
+    ): dev.sandeep.kanakku.split.AiSplit {
+        val body = buildJsonObject {
+            putJsonObject("systemInstruction") { putJsonArray("parts") { addJsonObject { put("text", Prompts.SPLIT_RULES) } } }
+            putJsonArray("contents") {
+                addJsonObject {
+                    put("role", "user")
+                    putJsonArray("parts") {
+                        addJsonObject { put("text", Prompts.splitTurn(text, people, groups)) }
+                        wav?.let { f -> addJsonObject { putJsonObject("inlineData") { put("mimeType", "audio/wav"); put("data", Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)) } } }
+                        imageJpeg?.let { b -> addJsonObject { putJsonObject("inlineData") { put("mimeType", "image/jpeg"); put("data", Base64.encodeToString(b, Base64.NO_WRAP)) } } }
+                    }
+                }
+            }
+            put("generationConfig", jsonConfig(Prompts.splitSchema(categories)))
+        }
+        return json.decodeFromString(dev.sandeep.kanakku.split.AiSplit.serializer(), generate(body))
+    }
+
     // ------------------------------------------------------------ models
 
     /** Lists the models this key can call with generateContent. */
@@ -156,10 +182,6 @@ class GeminiClient(private val apiKey: String, private val model: String) {
         private const val BASE = "https://generativelanguage.googleapis.com/v1beta"
         val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
 
-        /**
-         * Picks a default: a Flash model (not Lite unless that's all there is), stable before preview,
-         * highest version first. Image, audio-out, live and embedding models are left out.
-         */
         /**
          * Picks a default: the smallest current model, Flash-Lite (less demand, faster, plenty for one short
          * clip), then Flash. Stable before preview, highest version first.
@@ -224,6 +246,76 @@ Rules:
         }
         put("required", buildJsonArray { add("type"); add("amount"); add("category"); add("transcript") })
         put("propertyOrdering", JsonArray(listOf("transcript", "type", "calc", "amount", "payee", "note", "category", "account", "date", "time", "confidence").map { JsonPrimitive(it) }))
+    }
+
+    val SPLIT_RULES = """
+You help split a shared bill between friends in India. Input is any mix of: typed text, a voice note (English, Malayalam, Manglish, Hindi or Hinglish), and a photo of a bill or receipt.
+Return JSON only. Do no arithmetic beyond reading numbers; the app works out each person's share.
+- The person using the app is "Me". "I", "me", "my", "myself", "njan", "ente", "ഞാൻ", "main", "mera" all mean Me. Include Me in people unless they clearly say they are not part of it.
+- people: everyone sharing, as names. Use the spelling from the known people list when a name matches it (allow small spelling or transliteration differences). A group name stands for all its members. Write new names in English letters, title case.
+- Bill photo: read every line item. Fix OCR mistakes so names read naturally ("CHKN BIRYNI" → "Chicken Biryani", "P0TAT0" → "Potato"). amount is the line total in rupees (quantity × rate if both are printed). Leave out headings, addresses, GSTIN, phone numbers, bill numbers and dates.
+- extras: tax (GST, CGST, SGST, VAT), service charge, tip, delivery, packing, round-off as separate entries; discounts as negative amounts. Never also include them in items.
+- total: the bill's grand total if printed or said, else null.
+- items: for speech or text without a bill, make items only when they name things with prices ("biryani 300, juice 120"). If they only give a total, items is empty.
+- sharedBy on an item: the people who shared that item. Empty list means everyone. "Arun didn't have drinks" → drinks items shared by everyone except Arun. "Medha's juice" → sharedBy ["Medha"].
+- shares: only when they say how to divide a total without items: "Medha pays 40%" → PERCENT 40; "Arun pays 500" → AMOUNT 500; "I pay double" → Me PARTS 2. Everyone not listed shares the rest equally. Else empty.
+- merchant: the shop or restaurant if known, else null. category: one of the allowed values that best fits the bill.
+- transcript: the cleaned-up text you read or heard, short.
+""".trim()
+
+    fun splitTurn(text: String?, people: List<String>, groups: Map<String, List<String>>) = buildString {
+        appendLine("Known people: ${people.joinToString(", ").ifBlank { "none yet" }}.")
+        if (groups.isNotEmpty()) appendLine("Groups: " + groups.entries.joinToString("; ") { (g, m) -> "$g = ${m.joinToString(", ")}" } + ".")
+        if (!text.isNullOrBlank()) appendLine("Typed: $text")
+        append("Split this.")
+    }
+
+    fun splitSchema(categories: List<String>): JsonObject = buildJsonObject {
+        put("type", "OBJECT")
+        putJsonObject("properties") {
+            putJsonObject("transcript") { put("type", "STRING") }
+            putJsonObject("merchant") { put("type", "STRING"); put("nullable", true) }
+            putJsonObject("category") { put("type", "STRING"); put("nullable", true); if (categories.isNotEmpty()) putJsonArray("enum") { categories.forEach { add(it) } } }
+            putJsonObject("people") { put("type", "ARRAY"); putJsonObject("items") { put("type", "STRING") } }
+            putJsonObject("items") {
+                put("type", "ARRAY")
+                putJsonObject("items") {
+                    put("type", "OBJECT")
+                    putJsonObject("properties") {
+                        putJsonObject("name") { put("type", "STRING") }
+                        putJsonObject("amount") { put("type", "NUMBER") }
+                        putJsonObject("sharedBy") { put("type", "ARRAY"); putJsonObject("items") { put("type", "STRING") } }
+                    }
+                    put("required", buildJsonArray { add("name"); add("amount") })
+                }
+            }
+            putJsonObject("extras") {
+                put("type", "ARRAY")
+                putJsonObject("items") {
+                    put("type", "OBJECT")
+                    putJsonObject("properties") {
+                        putJsonObject("name") { put("type", "STRING") }
+                        putJsonObject("amount") { put("type", "NUMBER") }
+                    }
+                    put("required", buildJsonArray { add("name"); add("amount") })
+                }
+            }
+            putJsonObject("total") { put("type", "NUMBER"); put("nullable", true) }
+            putJsonObject("shares") {
+                put("type", "ARRAY")
+                putJsonObject("items") {
+                    put("type", "OBJECT")
+                    putJsonObject("properties") {
+                        putJsonObject("person") { put("type", "STRING") }
+                        putJsonObject("kind") { put("type", "STRING"); putJsonArray("enum") { add("AMOUNT"); add("PERCENT"); add("PARTS") } }
+                        putJsonObject("value") { put("type", "NUMBER") }
+                    }
+                    put("required", buildJsonArray { add("person"); add("kind"); add("value") })
+                }
+            }
+        }
+        put("required", buildJsonArray { add("transcript"); add("people"); add("items"); add("extras") })
+        put("propertyOrdering", JsonArray(listOf("transcript", "merchant", "category", "people", "items", "extras", "total", "shares").map { JsonPrimitive(it) }))
     }
 
     fun sms(messages: List<String>, now: LocalDateTime) = buildString {
