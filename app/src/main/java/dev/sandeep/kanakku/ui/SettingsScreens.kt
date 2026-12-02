@@ -442,9 +442,13 @@ fun BudgetsScreen(onBack: () -> Unit) {
                     else null
                 }) { v -> scope.launch { app.db.budgets().set(null, v) } }
             }
-            if (overall != null && catTotal > overall) item {
-                Text("Category budgets add up to ${Money.format(catTotal)}, more than the monthly ${Money.format(overall)}.",
-                    color = K.negative, style = MaterialTheme.typography.bodySmall)
+            if (overall != null) item {
+                if (catTotal > overall)
+                    Text("Category budgets add up to ${Money.format(catTotal)}, more than the monthly ${Money.format(overall)}.",
+                        color = K.negative, style = MaterialTheme.typography.bodySmall)
+                else
+                    Text("Not allocated to a category: ${Money.format(overall - catTotal)} (of ${Money.format(overall)}; ${Money.format(catTotal)} given to categories)",
+                        color = K.inkMuted, style = MaterialTheme.typography.bodySmall)
             }
             items(spendCats, key = { it.id }) { c ->
                 BudgetField(c.name, c, budgets.firstOrNull { it.categoryId == c.id }?.amountPaise, check = { v ->

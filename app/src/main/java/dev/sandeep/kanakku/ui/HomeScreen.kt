@@ -37,7 +37,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -83,9 +87,13 @@ fun HomeScreen(
         .mapValues { (_, v) -> v.sumOf { it.totalPaise } to v.sumOf { it.count } }
         .entries.sortedByDescending { it.value.first }
     val overall = budgets.firstOrNull { it.categoryId == null }
+    // The donut slice whose tooltip is showing.
+    var hover by remember(month) { mutableStateOf<Int?>(null) }
+    if (hover != null && hover!! !in byCat.indices) hover = null
 
     LazyColumn(
-        Modifier.fillMaxSize().background(K.background),
+        // Any tap the content doesn't handle (outside the donut) hides the tooltip.
+        Modifier.fillMaxSize().background(K.background).pointerInput(Unit) { detectTapGestures { hover = null } },
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -110,7 +118,7 @@ fun HomeScreen(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile("Spent", Money.format(spent), K.surface, K.ink, Modifier.weight(1f))
+                Tile("Spent", Money.format(spent), K.surface, K.ink, Modifier.weight(1f), onClick = { onCategory(null) })
                 Tile("Received", Money.format(received), K.surface, K.ink, Modifier.weight(1f))
             }
         }
@@ -138,31 +146,42 @@ fun HomeScreen(
                 Text("Where it went", style = MaterialTheme.typography.titleMedium)
                 VSpace(12.dp)
                 val slices = byCat.map { (id, v) -> Slice(v.first, categories.firstOrNull { it.id == id }?.tint(K.dark) ?: K.outline) }
-                var hover by remember(month) { mutableStateOf<Int?>(null) }
-                if (hover != null && hover!! !in slices.indices) hover = null
                 val density = LocalDensity.current
                 val ringPx = with(density) { 22.dp.toPx() }
                 val donutPx = with(density) { 180.dp.toPx() }
                 var bubble by remember { mutableStateOf(IntSize.Zero) }
-                val open = { i: Int -> hover = null; onCategory(byCat[i].key ?: -1L) }
                 BoxWithConstraints(Modifier.fillMaxWidth().height(220.dp)) {
                     val w = constraints.maxWidth
                     val h = constraints.maxHeight
                     Donut(
                         slices,
-                        Modifier.size(180.dp).align(Alignment.Center).pointerInput(slices) {
-                            detectTapGestures(
-                                // Press and hold = "hover": shows the tooltip and keeps it after you let go.
-                                onPress = { p ->
-                                    val before = hover
-                                    sliceAt(p, size, ringPx, slices)?.let { hover = it }
-                                    if (!tryAwaitRelease()) hover = before
-                                },
-                                onLongPress = { p -> hover = sliceAt(p, size, ringPx, slices) ?: hover },
-                                // A plain tap opens that category's entries.
-                                onTap = { p -> sliceAt(p, size, ringPx, slices)?.let(open) ?: run { hover = null } },
-                            )
-                        },
+                        Modifier.size(180.dp).align(Alignment.Center)
+                            // Drag around the ring: the tooltip follows the slice under your finger.
+                            .pointerInput(slices) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    if (sliceAt(down.position, size, ringPx, slices) == null) return@awaitEachGesture
+                                    val start = awaitTouchSlopOrCancellation(down.id) { c, _ -> c.consume() } ?: return@awaitEachGesture
+                                    hover = sliceAt(start.position, size, ringPx, slices, anyRadius = true)
+                                    drag(start.id) { c ->
+                                        c.consume()
+                                        hover = sliceAt(c.position, size, ringPx, slices, anyRadius = true) ?: hover
+                                    }
+                                }
+                            }
+                            .pointerInput(slices) {
+                                detectTapGestures { p ->
+                                    val i = sliceAt(p, size, ringPx, slices)
+                                    val dx = p.x - size.width / 2f
+                                    val dy = p.y - size.height / 2f
+                                    val inHole = dx * dx + dy * dy < (size.width / 2f - ringPx * 2.2f).let { it * it }
+                                    when {
+                                        i != null -> hover = i
+                                        inHole -> { hover = null; onCategory(null) } // the "Spent" total: all expenses
+                                        else -> hover = null
+                                    }
+                                }
+                            },
                         selected = hover,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -184,7 +203,8 @@ fun HomeScreen(
                             .coerceIn(0, (h - bubble.height).coerceAtLeast(0))
                         Row(
                             Modifier.offset { IntOffset(x, y) }.onSizeChanged { bubble = it }
-                                .clip(RoundedCornerShape(12.dp)).background(K.ink).clickable { open(i) }
+                                .clip(RoundedCornerShape(12.dp)).background(K.ink)
+                                .pointerInput(Unit) { detectTapGestures { } } // tapping the tooltip does nothing
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -195,14 +215,13 @@ fun HomeScreen(
                                 Text("${Money.format(v.first)} · ${if (spent > 0) v.first * 100 / spent else 0}% · ${v.second} ${if (v.second == 1) "entry" else "entries"}",
                                     style = MaterialTheme.typography.labelSmall, color = K.background)
                             }
-                            Text("›", style = MaterialTheme.typography.titleMedium, color = K.background)
                         }
                     }
                 }
                 VSpace(4.dp)
                 Text(
                     if (byCat.isEmpty()) "Nothing spent this month yet. Tap the mic and say what you spent."
-                    else "Hold a slice for details, tap it to see the entries.",
+                    else "Tap or drag around the ring for details. Tap the total for all expenses.",
                     color = K.inkMuted, style = if (byCat.isEmpty()) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelSmall,
                     modifier = Modifier.fillMaxWidth(), textAlign = if (byCat.isEmpty()) TextAlign.Start else TextAlign.Center,
                 )
@@ -229,12 +248,45 @@ fun HomeScreen(
                 }
             }
         }
+        // The part of the monthly budget not given to any category, and how much of it the
+        // categories without their own budget have used.
+        if (overall != null) item {
+            val spendCats = categories.filter { it.name != "Income" }
+            val catBudgets = budgets.filter { b -> b.categoryId != null && spendCats.any { it.id == b.categoryId } }
+            val unallocated = overall.amountPaise - catBudgets.sumOf { it.amountPaise }
+            val budgeted = catBudgets.map { it.categoryId }.toSet()
+            val usedFromPool = byCat.filter { it.key == null || it.key !in budgeted }.sumOf { it.value.first }
+            val left = unallocated - usedFromPool
+            KCard(color = K.surfaceSunk) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Not allocated to a category", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (unallocated <= 0) "All of the monthly budget is given to categories."
+                            else "Spending in categories without their own budget comes out of this.",
+                            style = MaterialTheme.typography.bodySmall, color = K.inkMuted,
+                        )
+                    }
+                    Text(Money.format(unallocated.coerceAtLeast(0)), style = Amount.row)
+                }
+                if (unallocated > 0) {
+                    VSpace(10.dp)
+                    BudgetBar(usedFromPool, unallocated)
+                    VSpace(4.dp)
+                    Text(
+                        if (left >= 0) "${Money.format(usedFromPool)} used · ${Money.format(left)} left"
+                        else "${Money.format(usedFromPool)} used · ${Money.format(-left)} over",
+                        style = MaterialTheme.typography.labelSmall, color = if (left >= 0) K.inkMuted else K.negative,
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun Tile(label: String, value: String, bg: Color, fg: Color, modifier: Modifier, big: Boolean = false) {
-    KCard(modifier, color = bg) {
+private fun Tile(label: String, value: String, bg: Color, fg: Color, modifier: Modifier, big: Boolean = false, onClick: (() -> Unit)? = null) {
+    KCard(modifier, color = bg, onClick = onClick) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = if (bg == K.surface) K.inkMuted else K.ink)
         Text(value, style = if (big) Amount.hero else Amount.tile, color = fg, maxLines = 1)
     }

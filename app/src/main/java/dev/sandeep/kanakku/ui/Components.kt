@@ -116,7 +116,7 @@ fun BudgetBar(spent: Long, budget: Long, modifier: Modifier = Modifier, color: C
 data class Slice(val value: Long, val color: Color)
 
 /** Which slice is under [p] in a [Donut] of [size] px, or null when [p] is off the ring. */
-fun sliceAt(p: Offset, size: androidx.compose.ui.unit.IntSize, ringPx: Float, slices: List<Slice>): Int? {
+fun sliceAt(p: Offset, size: androidx.compose.ui.unit.IntSize, ringPx: Float, slices: List<Slice>, anyRadius: Boolean = false): Int? {
     if (slices.isEmpty()) return null
     val cx = size.width / 2f
     val cy = size.height / 2f
@@ -124,7 +124,7 @@ fun sliceAt(p: Offset, size: androidx.compose.ui.unit.IntSize, ringPx: Float, sl
     val dy = p.y - cy
     val dist = kotlin.math.sqrt(dx * dx + dy * dy)
     val r = (minOf(size.width, size.height) - ringPx * 1.4f) / 2f
-    if (dist < r - ringPx * 1.6f || dist > r + ringPx * 1.6f) return null
+    if (!anyRadius && (dist < r - ringPx * 1.6f || dist > r + ringPx * 1.6f)) return null
     val angle = ((Math.toDegrees(kotlin.math.atan2(dy, dx).toDouble()) + 90 + 360) % 360).toFloat()
     val total = slices.sumOf { it.value }.coerceAtLeast(1)
     var acc = 0f
