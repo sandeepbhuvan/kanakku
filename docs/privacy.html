@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kanakku privacy policy</title>
+  <meta name="description" content="How the Kanakku Android app handles your data.">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header class="top">
+    <a class="icon" href="./"><img src="icon.png" alt="Kanakku home"></a>
+    <div>
+      <h1>Privacy policy</h1>
+      <p class="tagline">Kanakku for Android · last updated 3 December 2026</p>
+    </div>
+  </header>
+
+  <div class="card mint">
+    <p style="margin:0"><strong>In short:</strong> Kanakku has no server, no accounts, no ads and no analytics. Your data is stored
+      on your phone. It leaves the phone only when you use the features below that send it to Google, and only to
+      Google services you set up yourself.</p>
+  </div>
+
+  <h2>What Kanakku stores on your phone</h2>
+  <ul>
+    <li>Your entries (amount, date, payee, category, account and note), categories, accounts, budgets and recurring items.</li>
+    <li>The people and groups you split bills with, and, if you turn it on, your split history.</li>
+    <li>Photos you attach to entries, and short voice clips kept for up to 7 days so an offline entry can be checked again.</li>
+    <li>Your Gemini API key, if you add one, encrypted with a key held by Android's secure keystore.</li>
+  </ul>
+  <p>The developer never receives any of this. Uninstalling Kanakku deletes it from your phone.</p>
+
+  <h2>When data leaves your phone</h2>
+  <div class="card">
+    <h3 style="margin-top:0">Google Gemini (only if you add your own API key)</h3>
+    <p>Kanakku sends the following to Google's Gemini API, using the key you created in Google AI Studio:</p>
+    <ul>
+      <li>voice clips you record for an expense or a split;</li>
+      <li>bank SMS that you share or paste in and that the phone can't read itself (you can turn this off);</li>
+      <li>text and bill photos you give the Split tab.</li>
+    </ul>
+    <p>Google processes this under its own terms for the Gemini API. Without a key, everything is handled on the phone.</p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">Google Drive (only if you connect it)</h3>
+    <p>Kanakku asks for the <code>drive.file</code> permission. It lets Kanakku create backup files in a “Kanakku backups”
+      folder in your own Google Drive, and read and delete only those files, so it can keep the newest 10. Kanakku can't see
+      any other file in your Drive. It also reads your Google account's email address, to show you which account backups go to.</p>
+    <p>Backups contain your entries, categories, accounts, budgets, recurring items, people, groups and split history. They don't
+      include photos, voice clips or your API key. Backups are sent straight from your phone to your Drive; the developer never sees them.</p>
+    <p>Kanakku's use and transfer of information received from Google APIs adheres to the
+      <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+      including the Limited Use requirements. The data is used only to back up your Kanakku data for you. It is not sold,
+      used for advertising, or shared with anyone.</p>
+    <p>You can disconnect in Settings › Automatic backups, and remove Kanakku's access at any time from your
+      <a href="https://myaccount.google.com/connections">Google Account</a>. Backup files already in your Drive stay there until you delete them.</p>
+  </div>
+  <div class="card">
+    <h3 style="margin-top:0">Files you choose</h3>
+    <p>Backups to a phone folder, manual backup files and Excel/CSV exports go only where you save them.</p>
+  </div>
+
+  <h2>Permissions</h2>
+  <ul>
+    <li><strong>Microphone:</strong> only while you record an expense or a split.</li>
+    <li><strong>Notifications:</strong> when a recurring entry is added, Gemini suggests a correction, or a backup needs attention.</li>
+    <li><strong>Internet:</strong> for Gemini and Google Drive, when you use them.</li>
+    <li>Camera and photo access go through Android's own camera and photo picker, only when you add a photo.</li>
+  </ul>
+  <p>Kanakku has no SMS permission and never reads your messages on its own.</p>
+
+  <h2>Children</h2>
+  <p>Kanakku isn't directed at children under 13 and doesn't knowingly collect anything from them.</p>
+
+  <h2>Changes</h2>
+  <p>If this policy changes, the new version will be posted on this page with a new date.</p>
+
+  <h2>Contact</h2>
+  <p>Questions: <a href="mailto:sandeepbhuvan@gmail.com">sandeepbhuvan@gmail.com</a></p>
+
+  <footer><a href="./">Kanakku home</a> · <a href="https://github.com/sandeepbhuvan/kanakku">Source code</a></footer>
+</main>
+</body>
+</html>
