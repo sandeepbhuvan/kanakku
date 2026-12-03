@@ -126,7 +126,7 @@ private fun ChipDialog(
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name, e.g. Tea") })
                 OutlinedTextField(amount, { v -> amount = v.filter { it.isDigit() || it == '.' || it == ',' } }, Modifier.fillMaxWidth(),
-                    singleLine = true, label = { Text("Amount") }, prefix = { Text("₹ ") },
+                    singleLine = true, label = { Text("Amount") }, prefix = { Text(Money.symbol + " ") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 Text("Category", style = MaterialTheme.typography.labelLarge, color = if (categoryId == null) K.negative else K.inkMuted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

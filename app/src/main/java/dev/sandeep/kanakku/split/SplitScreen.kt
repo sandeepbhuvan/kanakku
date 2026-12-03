@@ -338,7 +338,7 @@ private fun MoneyField(paise: Long?, modifier: Modifier, allowNegative: Boolean 
             text = v.filterIndexed { i, c -> c.isDigit() || c == '.' || (allowNegative && c == '-' && i == 0) }
             onChange(read(text))
         },
-        modifier, singleLine = true, prefix = { Text("₹") },
+        modifier, singleLine = true, prefix = { Text(Money.symbol) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
     )
 }
@@ -369,7 +369,7 @@ private fun SharesEditor(vm: SplitViewModel) {
                     val i = vm.shares.indexOfFirst { it.person == p }
                     if (i >= 0) vm.shares[i] = s.copy(value = t.toDoubleOrNull() ?: 0.0)
                 }, Modifier.fillMaxWidth().padding(start = 24.dp), singleLine = true,
-                    label = { Text(when (s.kind) { ShareKind.AMOUNT -> "Amount in ₹"; ShareKind.PERCENT -> "Percent of the bill"; ShareKind.PARTS -> "Parts (others have 1)" }) },
+                    label = { Text(when (s.kind) { ShareKind.AMOUNT -> "Amount in ${Money.symbol}"; ShareKind.PERCENT -> "Percent of the bill"; ShareKind.PARTS -> "Parts (others have 1)" }) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
             }
         }

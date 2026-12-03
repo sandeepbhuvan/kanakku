@@ -116,7 +116,7 @@ fun SettingsScreen(settings: AppSettings, padding: PaddingValues, onOpen: (Strin
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         scope.launch {
-            val n = runCatching { Backup.export(ctx, app.db, uri) }
+            val n = runCatching { Backup.export(ctx, app.db, uri, app.settings.current().creditLimitTotal) }
             Toast.makeText(ctx, n.fold({ "Saved $it entries to the backup file" }, { "Couldn't save: ${it.message}" }), Toast.LENGTH_LONG).show()
         }
     }
@@ -132,7 +132,8 @@ fun SettingsScreen(settings: AppSettings, padding: PaddingValues, onOpen: (Strin
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { Text("Settings", style = MaterialTheme.typography.headlineSmall) }
+        item { Text("More", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp)) }
+        item { NavRow("Recurring entries", "Rent, subscriptions and other regular payments") { onOpen("recurring") } }
         item { SectionLabel("AI") }
         item {
             NavRow("Gemini API key", if (settings.hasApiKey) "Set · model ${settings.model.ifBlank { "not chosen" }}" else "Not set: voice uses the offline parser") { onOpen("apikey") }
@@ -144,12 +145,19 @@ fun SettingsScreen(settings: AppSettings, padding: PaddingValues, onOpen: (Strin
             SwitchRow("Improve offline voice saves with AI later", settings.improveLater) { v -> scope.launch { app.settings.setImproveLater(v) } }
         }
         item {
-            ChoiceRow("Offline speech language", listOf("en-IN" to "English (India)", "ml-IN" to "Malayalam", "hi-IN" to "Hindi"), settings.offlineLanguage) {
+            CurrencyRow(settings.currency) { scope.launch { app.settings.setCurrency(it) } }
+        }
+        item {
+            NavRow("Languages you speak", dev.sandeep.kanakku.util.Languages.names(settings.languages)) { onOpen("languages") }
+        }
+        item {
+            val langs = dev.sandeep.kanakku.util.Languages.chosen(settings.languages)
+            ChoiceRow("Offline speech language", langs.map { it.speech to it.english }, settings.offlineLanguage) {
                 scope.launch { app.settings.setOfflineLanguage(it) }
             }
         }
         item { SectionLabel("Your data") }
-        item { NavRow("Accounts", "Banks, cards, cash, wallets") { onOpen("accounts") } }
+        item { NavRow("Accounts and credit cards", "Banks, cash, wallets; card bills, limits and EMIs") { onOpen("accounts") } }
         item { NavRow("Categories", "Add, rename, recolour") { onOpen("categories") } }
         item { NavRow("Monthly budgets", "Overall and per category") { onOpen("budgets") } }
         item { NavRow("People and groups", "Who you usually split bills with") { onOpen("people") } }
@@ -210,7 +218,8 @@ fun SettingsScreen(settings: AppSettings, padding: PaddingValues, onOpen: (Strin
                 TextButton(onClick = {
                     pendingRestore = null
                     scope.launch {
-                        Backup.restore(app.db, f); Widgets.refresh(ctx)
+                        Backup.restore(app.db, f, app.photoDir()); Widgets.refresh(ctx)
+                        if (f.version >= 4) app.settings.setCreditLimitTotal(f.creditLimitTotal)
                         Toast.makeText(ctx, "Restored ${f.expenses.size} entries", Toast.LENGTH_LONG).show()
                     }
                 }) { Text("Replace", color = K.negative) }
@@ -270,7 +279,7 @@ fun ApiKeyScreen(onBack: () -> Unit, onboarding: Boolean = false) {
 
     Scaffold(containerColor = K.background, topBar = { KTopBar("Gemini API key", onBack = onBack) }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Kanakku uses your own free Gemini key from Google AI Studio to understand voice notes in English, Malayalam, Manglish and Hindi.",
+            Text("Kanakku uses your own free Gemini key from Google AI Studio to understand voice notes in English and Indian languages, even when you mix them.",
                 style = MaterialTheme.typography.bodyLarge)
             KCard(color = K.butter) {
                 Text("How to get one", style = MaterialTheme.typography.titleSmall)
@@ -307,6 +316,7 @@ fun ApiKeyScreen(onBack: () -> Unit, onboarding: Boolean = false) {
                 if (busy) CircularProgressIndicator(Modifier.size(24.dp))
             }
             message?.let { Text(it, color = if (it.startsWith("Key works")) K.positive else K.negative) }
+            if (onboarding && !settings.hasApiKey) TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Skip: use offline voice only") }
             if (settings.hasApiKey) {
                 HorizontalDivider(color = K.outline)
                 Box {
@@ -328,36 +338,30 @@ fun ApiKeyScreen(onBack: () -> Unit, onboarding: Boolean = false) {
 
 // ------------------------------------------------------------------ accounts
 
-@Composable
-fun AccountsScreen(onBack: () -> Unit) {
-    val app = LocalContext.current.app
-    val scope = rememberCoroutineScope()
-    val accounts by remember { app.db.accounts().observeAll() }.collectAsState(emptyList())
-    var editing by remember { mutableStateOf<Account?>(null) }
-    Scaffold(containerColor = K.background, topBar = { KTopBar("Accounts", onBack = onBack) },
-        floatingActionButton = { Button(onClick = { editing = Account(mode = AccountMode.SAVINGS_UPI) }) { Text("Add account") } }) { pad ->
-        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(accounts, key = { it.id }) { a ->
-                NavRow(a.displayName(), listOfNotNull(a.bankName, a.mode.label).joinToString(" · ")) { editing = a }
-            }
-        }
-    }
-    editing?.let { a ->
-        AccountDialog(a, onSave = { scope.launch { app.db.accounts().upsert(it) }; editing = null },
-            onDelete = if (a.id != 0L) ({ scope.launch { app.db.expenses().clearAccount(a.id); app.db.accounts().delete(a) }; editing = null }) else null,
-            onDismiss = { editing = null })
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AccountDialog(initial: Account, onSave: (Account) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit) {
+internal fun AccountDialog(
+    initial: Account,
+    onSave: (Account) -> Unit,
+    onDelete: (() -> Unit)?,
+    onDismiss: () -> Unit,
+    /** Limits of the other credit cards, and the total they must stay within. */
+    otherCardLimits: Long = 0,
+    totalLimit: Long? = null,
+) {
     var a by remember { mutableStateOf(initial) }
     var bankQuery by remember { mutableStateOf(initial.bankName.orEmpty()) }
     var bankMenu by remember { mutableStateOf(false) }
     var otherBank by remember { mutableStateOf(initial.bankName != null && initial.bankName !in Banks.all) }
     val needsBank = a.mode.needsBank
-    val valid = !needsBank || !a.bankName.isNullOrBlank()
+    var stmtText by remember { mutableStateOf(initial.statementDay?.toString() ?: "") }
+    var dueText by remember { mutableStateOf(initial.dueDay?.toString() ?: "") }
+    var limitText by remember { mutableStateOf(initial.limitPaise?.let { Money.inputText(it) } ?: "") }
+    fun day(t: String) = t.toIntOrNull()?.takeIf { it in 1..31 }
+    val daysOk = (stmtText.isBlank() || day(stmtText) != null) && (dueText.isBlank() || day(dueText) != null)
+    val limit = Money.parseInput(limitText)
+    val over = if (a.isCard && limit != null) dev.sandeep.kanakku.util.CardCycle.overTotal(listOf(otherCardLimits, limit), totalLimit) else 0L
+    val valid = (!needsBank || !a.bankName.isNullOrBlank()) && (!a.isCard || (daysOk && over == 0L))
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -399,9 +403,35 @@ private fun AccountDialog(initial: Account, onSave: (Account) -> Unit, onDelete:
                 OutlinedTextField(a.nickname, { a = a.copy(nickname = it) }, label = { Text("Nickname (optional), e.g. Salary account") }, singleLine = true)
                 if (a.mode != AccountMode.CASH) OutlinedTextField(a.last4.orEmpty(), { v -> a = a.copy(last4 = v.filter { it.isDigit() }.take(4).ifBlank { null }) },
                     label = { Text("Last 4 digits (matches SMS)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                if (a.isCard) {
+                    VSpace(4.dp)
+                    Text("Bill", style = MaterialTheme.typography.labelLarge, color = K.inkMuted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(stmtText, { v -> stmtText = v.filter { it.isDigit() }.take(2) },
+                            label = { Text("Statement day") }, placeholder = { Text("e.g. 25") }, singleLine = true,
+                            isError = stmtText.isNotBlank() && day(stmtText) == null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                        OutlinedTextField(dueText, { v -> dueText = v.filter { it.isDigit() }.take(2) },
+                            label = { Text("Due day") }, placeholder = { Text("e.g. 14") }, singleLine = true,
+                            isError = dueText.isNotBlank() && day(dueText) == null,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    }
+                    Text("Days of the month, 1 to 31. What you spend after the statement day goes on the next bill.",
+                        style = MaterialTheme.typography.bodySmall, color = K.inkMuted)
+                    OutlinedTextField(limitText, { v -> limitText = v.filter { it.isDigit() } },
+                        label = { Text("Card limit (optional)") }, prefix = { Text(Money.symbol + " ") }, singleLine = true,
+                        isError = over > 0, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+                        supportingText = when {
+                            over > 0 -> ({ Text("${Money.format(over)} over your total credit limit of ${Money.format(totalLimit!!)}") })
+                            totalLimit != null -> ({ Text("Up to ${Money.format((totalLimit - otherCardLimits).coerceAtLeast(0))} is left of your total limit") })
+                            else -> null
+                        })
+                }
             }
         },
-        confirmButton = { TextButton(enabled = valid, onClick = { onSave(if (a.mode.needsBank || a.mode == AccountMode.PREPAID || a.mode == AccountMode.WALLET) a else a.copy(bankName = null)) }) { Text("Save") } },
+        confirmButton = { TextButton(enabled = valid, onClick = { val card = if (a.isCard) a.copy(statementDay = day(stmtText), dueDay = day(dueText), limitPaise = limit)
+                else a.copy(statementDay = null, dueDay = null, limitPaise = null)
+                onSave(if (card.mode.needsBank || card.mode == AccountMode.PREPAID || card.mode == AccountMode.WALLET) card else card.copy(bankName = null)) }) { Text("Save") } },
         dismissButton = {
             Row {
                 if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete", color = K.negative) }
@@ -535,7 +565,7 @@ private fun BudgetField(label: String, c: Category?, current: Long?, check: (Lon
                 val value = Money.parseInput(text)
                 if (check(value) == null) onSet(value)
             },
-                prefix = { Text("₹ ") }, singleLine = true, modifier = Modifier.weight(1f), isError = error != null,
+                prefix = { Text(Money.symbol + " ") }, singleLine = true, modifier = Modifier.weight(1f), isError = error != null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         }
         if (error != null) {
@@ -543,4 +573,35 @@ private fun BudgetField(label: String, c: Category?, current: Long?, check: (Lon
             Text(error, color = K.negative, style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+/** Your currency. Voice entries in other currencies are converted into it. */
+@Composable
+private fun CurrencyRow(code: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val cur = dev.sandeep.kanakku.util.Currencies.of(code)
+    NavRow("Currency", "${cur.name} (${cur.symbol.trim()}). Amounts you say in other currencies are converted.") { open = true }
+    if (open) AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text("Your currency") },
+        text = {
+            Column {
+                Text("Changing this doesn't convert entries you already have.", style = MaterialTheme.typography.bodySmall, color = K.inkMuted,
+                    modifier = Modifier.padding(bottom = 8.dp))
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(dev.sandeep.kanakku.util.Currencies.all) { c ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onPick(c.code); open = false }.heightIn(min = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.material3.RadioButton(c.code == cur.code, { onPick(c.code); open = false })
+                            Text(c.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            Text(c.symbol.trim(), style = MaterialTheme.typography.bodyMedium, color = K.inkMuted)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } },
+    )
 }

@@ -21,8 +21,8 @@ android {
         applicationId = "dev.sandeep.kanakku"
         minSdk = 29
         targetSdk = 37
-        versionCode = 18
-        versionName = "0.18"
+        versionCode = 19
+        versionName = "1.0"
     }
     signingConfigs {
         if (storeFilePath != null) {
@@ -39,6 +39,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Releases so far are signed with this PC's debug key (its SHA-1 is the one registered for Drive
+            // sign-in). Keep that key safe: losing it means users can't update without uninstalling.
+            if (storeFilePath == null) logger.warn("Kanakku: no KANAKKU_STORE_FILE, signing the release with the debug key")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }

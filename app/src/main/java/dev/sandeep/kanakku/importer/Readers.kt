@@ -6,6 +6,26 @@ import java.util.zip.ZipInputStream
 /** A table read from a file: rows of cell text. Row 0 is not necessarily the header (see [Columns.findHeader]). */
 typealias Table = List<List<String>>
 
+/** Largest file Kanakku will import or restore. Years of entries fit in a few MB. */
+const val MAX_FILE_BYTES = 20 * 1024 * 1024
+/** Largest single part of an .xlsx, after unzipping, so a tiny "zip bomb" can't use up memory. */
+const val MAX_ZIP_ENTRY_BYTES = 50 * 1024 * 1024
+
+/** Reads at most [max] bytes, and refuses anything bigger rather than running out of memory. */
+fun InputStream.readCapped(max: Int, what: String = "This file"): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(64 * 1024)
+    var total = 0
+    while (true) {
+        val n = read(buf)
+        if (n < 0) break
+        total += n
+        require(total <= max) { "$what is too big to import (over ${max / (1024 * 1024)} MB)." }
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
+}
+
 /** Quote-aware CSV. Detects `,` `;` or tab as the separator from the first lines. */
 object Csv {
     fun parse(text: String): Table {
@@ -49,8 +69,8 @@ object Xlsx {
             while (true) {
                 val e = zip.nextEntry ?: break
                 when {
-                    e.name == "xl/sharedStrings.xml" -> shared = sharedStrings(zip.readBytes().decodeToString())
-                    e.name.startsWith("xl/worksheets/sheet") && e.name.endsWith(".xml") -> sheets[e.name] = zip.readBytes().decodeToString()
+                    e.name == "xl/sharedStrings.xml" -> shared = sharedStrings(zip.readCapped(MAX_ZIP_ENTRY_BYTES, "This Excel file").decodeToString())
+                    e.name.startsWith("xl/worksheets/sheet") && e.name.endsWith(".xml") -> sheets[e.name] = zip.readCapped(MAX_ZIP_ENTRY_BYTES, "This Excel file").decodeToString()
                 }
             }
         }

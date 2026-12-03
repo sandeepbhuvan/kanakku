@@ -22,6 +22,9 @@ interface ExpenseDao {
     @Query("SELECT * FROM expense WHERE timestamp >= :from AND timestamp < :to ORDER BY timestamp DESC")
     suspend fun betweenOnce(from: Long, to: Long): List<Expense>
 
+    @Query("SELECT * FROM expense WHERE accountId = :accountId AND timestamp >= :from AND timestamp < :to ORDER BY timestamp DESC")
+    fun forAccount(accountId: Long, from: Long, to: Long): Flow<List<Expense>>
+
     @Query(
         "SELECT categoryId, type, SUM(amountPaise) AS totalPaise, COUNT(*) AS count FROM expense " +
             "WHERE timestamp >= :from AND timestamp < :to GROUP BY categoryId, type"
@@ -142,6 +145,9 @@ interface RecurringDao {
     @Upsert suspend fun upsert(r: RecurringRule): Long
     @Insert suspend fun insertAll(r: List<RecurringRule>)
     @Delete suspend fun delete(r: RecurringRule)
+    /** When a card is deleted: its EMIs go, other rules just lose the account. */
+    @Query("DELETE FROM recurring WHERE accountId = :accountId AND isEmi = 1") suspend fun deleteEmisFor(accountId: Long)
+    @Query("UPDATE recurring SET accountId = NULL WHERE accountId = :accountId") suspend fun clearAccount(accountId: Long)
     @Query("DELETE FROM recurring") suspend fun deleteAll()
 }
 

@@ -21,6 +21,19 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import dev.sandeep.kanakku.app
 import dev.sandeep.kanakku.util.Images
+import dev.sandeep.kanakku.util.Currencies
+import dev.sandeep.kanakku.util.Foreign
+import dev.sandeep.kanakku.util.Rates
+import dev.sandeep.kanakku.util.CardCycle
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import android.content.Intent
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -96,9 +109,12 @@ fun ExpenseEditor(
     highlightMissing: Boolean = false,
     allowPhoto: Boolean = true,
 ) {
-    var amountText by remember(draft.id, draft.rawText, draft.amountPaise == null) {
-        mutableStateOf(draft.amountPaise?.let { Money.inputText(it) } ?: "")
+    val f = draft.foreign
+    val shownMinor = f?.minor ?: draft.amountPaise
+    var amountText by remember(draft.id, draft.rawText, f?.code, shownMinor == null) {
+        mutableStateOf(shownMinor?.let { Money.inputText(it) } ?: "")
     }
+    var currencyMenu by remember { mutableStateOf(false) }
     var showDate by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
     var accountMenu by remember { mutableStateOf(false) }
@@ -113,22 +129,57 @@ fun ExpenseEditor(
             }
         }
 
+        val paidIn = f?.let { Currencies.any(it.code) } ?: Money.currency
         OutlinedTextField(
             value = amountText,
             onValueChange = { v ->
                 val clean = v.filter { it.isDigit() || it == '.' || it == ',' }
                 amountText = clean
-                onChange(draft.copy(amountPaise = Money.parseInput(clean)))
+                val minor = Money.parseInput(clean)
+                onChange(
+                    if (f != null) f.copy(minor = minor).let { nf -> draft.copy(foreign = nf, amountPaise = nf.converted) }
+                    else draft.copy(amountPaise = minor)
+                )
             },
-            label = { Text("Amount") },
-            prefix = { Text("₹ ") },
+            label = { Text(if (f != null) "Amount in ${paidIn.code}" else "Amount") },
+            prefix = { Text(paidIn.symbol.trim() + " ") },
+            trailingIcon = {
+                Box {
+                    TextButton(onClick = { currencyMenu = true }, contentPadding = PaddingValues(start = 8.dp, end = 4.dp)) {
+                        Text(paidIn.code)
+                        Icon(Icons.Rounded.ArrowDropDown, "Change the currency", Modifier.size(18.dp))
+                    }
+                    DropdownMenu(expanded = currencyMenu, onDismissRequest = { currencyMenu = false }, modifier = Modifier.heightIn(max = 280.dp)) {
+                        (listOf(Money.currency) + Currencies.all.filter { it.code != Money.currency.code }).forEach { c ->
+                            DropdownMenuItem(
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(c.code, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.width(48.dp))
+                                        Text(c.symbol.trim(), style = MaterialTheme.typography.bodyMedium, color = K.inkMuted)
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                onClick = {
+                                    currencyMenu = false
+                                    val minor = Money.parseInput(amountText)
+                                    onChange(
+                                        if (c.code == Money.currency.code) draft.copy(foreign = null, amountPaise = minor)
+                                        else draft.copy(foreign = Foreign(c.code, minor, null), amountPaise = null)
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            },
             textStyle = Amount.tile,
-            isError = highlightMissing && draft.amountPaise == null,
-            supportingText = if (highlightMissing && draft.amountPaise == null) ({ Text("Couldn't hear an amount") }) else null,
+            isError = highlightMissing && shownMinor == null,
+            supportingText = if (highlightMissing && shownMinor == null) ({ Text("Couldn't hear an amount") }) else null,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (f != null) ForeignRate(draft, f, highlightMissing, onChange)
 
         OutlinedTextField(
             value = draft.payee, onValueChange = { onChange(draft.copy(payee = it)) },
@@ -174,6 +225,13 @@ fun ExpenseEditor(
                 accounts.forEach { a ->
                     DropdownMenuItem(text = { Text(a.displayName()) }, onClick = { onChange(draft.copy(accountId = a.id)); accountMenu = false })
                 }
+            }
+        }
+
+        accounts.firstOrNull { it.id == draft.accountId && it.isCard }?.let { card ->
+            CardCycle.billFor(draft.dateTime.toLocalDate(), card)?.let { b ->
+                Text("Goes on the ${b.name} · due ${b.due.format(DateTimeFormatter.ofPattern("d MMM"))}",
+                    style = MaterialTheme.typography.bodySmall, color = K.inkMuted, modifier = Modifier.padding(start = 4.dp))
             }
         }
 
@@ -231,6 +289,76 @@ private fun PickerField(icon: androidx.compose.ui.graphics.vector.ImageVector?, 
             if (icon != null) Icon(icon, null, tint = K.inkMuted, modifier = Modifier.size(18.dp))
             Text(text, style = MaterialTheme.typography.bodyLarge, color = K.ink)
         }
+    }
+}
+
+/**
+ * The rate for an amount paid in another currency: type it, fetch the latest, or check Google.
+ * Picking a new currency fetches its rate straight away.
+ */
+@Composable
+private fun ForeignRate(draft: Draft, f: Foreign, highlightMissing: Boolean, onChange: (Draft) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val home = Money.currency
+    var rateText by remember(f.code) { mutableStateOf(f.rate?.let { Rates.text(it) } ?: "") }
+    var status by remember(f.code) { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    // The fetch finishes after later edits, so it applies the rate to the newest draft.
+    val latest by rememberUpdatedState(draft)
+
+    fun setRate(r: Double?) {
+        val d = latest
+        val nf = (d.foreign ?: f).copy(rate = r)
+        onChange(d.copy(foreign = nf, amountPaise = nf.converted))
+    }
+    fun fetch() {
+        busy = true
+        status = "Getting the latest rate…"
+        scope.launch {
+            val q = withContext(Dispatchers.IO) { runCatching { ctx.app.rates.quote(f.code, home.code, force = true) }.getOrNull() }
+            busy = false
+            if (q == null) { status = "Couldn't get a rate. Check your internet, or type the rate."; return@launch }
+            rateText = Rates.text(q.rate)
+            setRate(q.rate)
+            val day = Instant.ofEpochMilli(q.asOfMillis).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                .format(DateTimeFormatter.ofPattern("d MMM"))
+            status = if (q.fresh) "Latest rate, updated $day" else "No internet: the last rate saved on this phone, from $day"
+        }
+    }
+    LaunchedEffect(f.code) { if (f.rate == null) fetch() }
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = rateText,
+                onValueChange = { v ->
+                    val clean = v.filter { it.isDigit() || it == '.' }
+                    rateText = clean
+                    status = "Your own rate"
+                    setRate(clean.toDoubleOrNull()?.takeIf { it > 0 })
+                },
+                label = { Text("1 ${f.code} in ${home.code}") },
+                prefix = { Text(home.symbol.trim() + " ") },
+                isError = highlightMissing && f.rate == null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { fetch() }, enabled = !busy) { Icon(Icons.Rounded.Refresh, "Get the latest rate", tint = K.mintStrong) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                draft.amountPaise?.let { "= ${Money.format(it)}" } ?: "Enter the amount and the rate",
+                style = MaterialTheme.typography.titleSmall, color = if (draft.amountPaise != null) K.ink else K.inkMuted,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = {
+                val q = Uri.encode("1 ${f.code} to ${home.code}")
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$q"))) }
+            }) { Text("Check on Google") }
+        }
+        status?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = K.inkMuted) }
     }
 }
 

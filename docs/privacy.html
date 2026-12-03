@@ -14,7 +14,7 @@
     <a class="icon" href="./"><img src="icon.png" alt="Kanakku home"></a>
     <div>
       <h1>Privacy policy</h1>
-      <p class="tagline">Kanakku for Android · last updated 3 December 2026</p>
+      <p class="tagline">Kanakku for Android · last updated 3 December 2026 (exchange rates added)</p>
     </div>
   </header>
 
@@ -59,6 +59,12 @@
       <a href="https://myaccount.google.com/connections">Google Account</a>. Backup files already in your Drive stay there until you delete them.</p>
   </div>
   <div class="card">
+    <h3 style="margin-top:0">Exchange rates (only when you say another currency)</h3>
+    <p>If you record an amount in a currency other than your own, such as “20 dollars”, Kanakku fetches that day's
+      exchange rates from <a href="https://www.exchangerate-api.com">open.er-api.com</a> to convert it. The request contains
+      only your currency's code, such as INR. Rates are kept on the phone for up to 12 hours.</p>
+  </div>
+  <div class="card">
     <h3 style="margin-top:0">Files you choose</h3>
     <p>Backups to a phone folder, manual backup files and Excel/CSV exports go only where you save them.</p>
   </div>
@@ -67,7 +73,7 @@
   <ul>
     <li><strong>Microphone:</strong> only while you record an expense or a split.</li>
     <li><strong>Notifications:</strong> when a recurring entry is added, Gemini suggests a correction, or a backup needs attention.</li>
-    <li><strong>Internet:</strong> for Gemini and Google Drive, when you use them.</li>
+    <li><strong>Internet:</strong> for Gemini, Google Drive and exchange rates, when you use them.</li>
     <li>Camera and photo access go through Android's own camera and photo picker, only when you add a photo.</li>
   </ul>
   <p>Kanakku has no SMS permission and never reads your messages on its own.</p>

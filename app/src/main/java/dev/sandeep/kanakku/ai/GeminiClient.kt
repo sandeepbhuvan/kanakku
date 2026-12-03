@@ -201,26 +201,32 @@ data class PromptContext(
     val now: LocalDateTime,
     val categories: List<String>,
     val accounts: List<String>,
+    /** The languages the user said they speak, in English, e.g. "English and Malayalam". */
+    val languages: String = "English and Malayalam",
+    /** ISO code of the user's own currency. */
+    val currency: String = "INR",
 )
 
 object Prompts {
     private val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm, EEEE")
 
-    fun voiceTurn(c: PromptContext) = "Now is ${c.now.format(fmt)} in Asia/Kolkata (India). Here is the voice note."
+    fun voiceTurn(c: PromptContext) =
+        "Now is ${c.now.format(fmt)} in Asia/Kolkata (India). The speaker usually speaks ${c.languages}. Their own currency is ${c.currency}. Here is the voice note."
 
     val VOICE_RULES = """
-You turn one short voice note about money into JSON. The speaker may use English, Malayalam (in Malayalam script or Manglish), Hindi or Hinglish, often mixed.
+You turn one short voice note about money into JSON. The speaker is in India and may use English or any Indian language, often mixed with English, spoken natively or as romanised speech (Manglish, Hinglish, Tanglish and so on).
 Resolve dates and times against the "now" given with the note.
 Rules:
-- amount: rupees as a number. "k" = thousand, lakh = 100000; Malayalam: nooru = 100, ayiram = 1000, laksham = 100000. If no amount is heard, null.
+- amount: a number, in the currency they said (their own currency if they named none). "k" = thousand, lakh = 100000, crore = 10000000. Understand number words in any Indian language (Malayalam nooru = 100, ayiram = 1000, laksham = 100000; Hindi sau = 100, hazaar = 1000). If no amount is heard, null.
+- currency: the ISO 4217 code only when they name a currency other than their own: dollars or bucks → USD (unless they say Canadian, Australian, Singapore and so on), dirham → AED, riyal → SAR (QAR if Qatari, OMR if Omani), dinar → KWD (BHD if Bahraini), pounds → GBP, euros → EUR, yen → JPY, ringgit → MYR, baht → THB. "Rupees" when their own currency isn't INR → INR. Otherwise null. Never convert the amount yourself.
 - calc: if they say a sum, write it with digits and + - * / only, else null. "23000 by 4" or "23000 divided by 4" → "23000/4"; "15k split between 3" → "15000/3"; "half of 500" → "500/2"; "3 into 40" (Indian English) → "3*40"; "200 plus 50" → "200+50". Also give amount as your own result.
 - Splitting with named people means the speaker's share: divide by the number of people named plus the speaker. "1200, split with Sandeep, Medha and Mishal" → calc "1200/4", note "Split 4 ways with Sandeep, Medha, Mishal". The same for Manglish ("Sandeepum Medhayum aayi share cheythu" → 3 ways). If they say the total is their own share already, don't divide.
-- type: CREDIT only if they received money (salary, refund, cashback, "got", "kitti", "credited"); otherwise DEBIT.
-- payee: the shop, place or app they paid, short, written in English letters (transliterate Malayalam names). A person only if they actually paid that person ("gave Arun 500"). People they split the bill with are never the payee: then use the shop, or else the item ("Biriyani").
+- type: CREDIT only if they received money (salary, refund, cashback, "got", "kitti", "mila", "credited"); otherwise DEBIT.
+- payee: the shop, place or app they paid, short, written in English letters (transliterate names from any script). A person only if they actually paid that person ("gave Arun 500"). People they split the bill with are never the payee: then use the shop, or else the item ("Biriyani").
 - note: anything else useful in a few words, else null.
 - category: exactly one of the allowed values; use "Others" if unsure, "Income" for money received.
 - account: one of the allowed values only if they said how they paid (cash, a bank, a card, GPay/UPI), else null.
-- date: YYYY-MM-DD only if they said a day or date. Resolve "yesterday", "innale", "minyaannu", "last Friday", "the 5th" against now. Never a future date unless clearly said. Otherwise null.
+- date: YYYY-MM-DD only if they said a day or date. Resolve "yesterday" in any language ("innale", "kal", "nethu"), "day before yesterday" ("minyaannu", "parson"), "last Friday", "the 5th" against now. Hindi "kal" means yesterday when the money is already spent. Never a future date unless clearly said. Otherwise null.
 - time: HH:mm (24 h) only if they said a time or a part of the day: morning 09:00, afternoon 13:00, evening 18:00, night 21:00. "2 manikku" at lunch is 14:00; small hours without am/pm usually mean pm. Otherwise null.
 - transcript: what was said, in the original language and script.
 - confidence: 0 to 1, how sure you are of the amount.
@@ -243,15 +249,16 @@ Rules:
             putJsonObject("time") { put("type", "STRING"); put("nullable", true); put("description", "HH:mm 24h") }
             putJsonObject("transcript") { put("type", "STRING") }
             putJsonObject("confidence") { put("type", "NUMBER") }
+            putJsonObject("currency") { put("type", "STRING"); put("nullable", true); put("description", "ISO 4217, only for a currency other than the user's own") }
         }
         put("required", buildJsonArray { add("type"); add("amount"); add("category"); add("transcript") })
-        put("propertyOrdering", JsonArray(listOf("transcript", "type", "calc", "amount", "payee", "note", "category", "account", "date", "time", "confidence").map { JsonPrimitive(it) }))
+        put("propertyOrdering", JsonArray(listOf("transcript", "type", "calc", "amount", "currency", "payee", "note", "category", "account", "date", "time", "confidence").map { JsonPrimitive(it) }))
     }
 
     val SPLIT_RULES = """
-You help split a shared bill between friends in India. Input is any mix of: typed text, a voice note (English, Malayalam, Manglish, Hindi or Hinglish), and a photo of a bill or receipt.
+You help split a shared bill between friends in India. Input is any mix of: typed text, a voice note (English or any Indian language, often mixed), and a photo of a bill or receipt.
 Return JSON only. Do no arithmetic beyond reading numbers; the app works out each person's share.
-- The person using the app is "Me". "I", "me", "my", "myself", "njan", "ente", "ഞാൻ", "main", "mera" all mean Me. Include Me in people unless they clearly say they are not part of it.
+- The person using the app is "Me". "I", "me", "my", "myself", and the same words in any Indian language ("njan", "ente", "ഞാൻ", "main", "mera", "naan", "nenu", "ami") all mean Me. Include Me in people unless they clearly say they are not part of it.
 - people: everyone sharing, as names. Use the spelling from the known people list when a name matches it (allow small spelling or transliteration differences). A group name stands for all its members. Write new names in English letters, title case.
 - Bill photo: read every line item. Fix OCR mistakes so names read naturally ("CHKN BIRYNI" → "Chicken Biryani", "P0TAT0" → "Potato"). amount is the line total in rupees (quantity × rate if both are printed). Leave out headings, addresses, GSTIN, phone numbers, bill numbers and dates.
 - extras: tax (GST, CGST, SGST, VAT), service charge, tip, delivery, packing, round-off as separate entries; discounts as negative amounts. Never also include them in items.

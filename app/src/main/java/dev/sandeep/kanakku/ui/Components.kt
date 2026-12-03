@@ -1,5 +1,13 @@
 package dev.sandeep.kanakku.ui
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -187,6 +195,36 @@ fun MonthPicker(month: YearMonth, onChange: (YearMonth) -> Unit, modifier: Modif
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         IconButton(onClick = { onChange(month.plusMonths(1)) }, enabled = month < YearMonth.now()) {
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next month")
+        }
+    }
+}
+
+/**
+ * The month as a screen heading ("December", or "December 2025" for another year). Tap it for the
+ * last two years of months.
+ */
+@Composable
+fun MonthHeader(month: YearMonth, onChange: (YearMonth) -> Unit, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    val now = YearMonth.now()
+    fun name(m: YearMonth) = m.format(DateTimeFormatter.ofPattern(if (m.year == now.year) "MMMM" else "MMMM yyyy"))
+    Box(modifier) {
+        Row(
+            Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Pick a month") { open = true }
+                .heightIn(min = 48.dp).padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(name(month), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.Rounded.KeyboardArrowDown, null, tint = K.inkMuted)
+        }
+        DropdownMenu(open, { open = false }, Modifier.heightIn(max = 360.dp)) {
+            (0L until 24L).map { now.minusMonths(it) }.forEach { m ->
+                DropdownMenuItem(
+                    { Text(name(m), fontWeight = if (m == month) FontWeight.SemiBold else FontWeight.Normal) },
+                    { onChange(m); open = false },
+                )
+            }
         }
     }
 }

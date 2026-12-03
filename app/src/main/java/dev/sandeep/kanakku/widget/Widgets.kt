@@ -78,7 +78,7 @@ import androidx.glance.appwidget.action.actionStartActivity as startIntent
 private val green = ColorProvider(day = Color(0xFF23774A), night = Color(0xFF7FD3A0))
 private val red = ColorProvider(day = Color(0xFFB23838), night = Color(0xFFF2A3A3))
 
-private fun money(paise: Long, hidden: Boolean, sign: Boolean = false) = if (hidden) "₹•••" else Money.format(paise, sign)
+private fun money(paise: Long, hidden: Boolean, sign: Boolean = false) = if (hidden) "${Money.symbol}•••" else Money.format(paise, sign)
 
 private fun openApp(c: Context, action: String, block: Intent.() -> Unit = {}) =
     Intent(c, MainActivity::class.java).setAction(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply(block)

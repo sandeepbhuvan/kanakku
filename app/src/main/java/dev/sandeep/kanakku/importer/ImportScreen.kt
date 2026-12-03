@@ -126,7 +126,7 @@ fun ImportScreen(onBack: () -> Unit) {
         scope.launch {
             try {
                 val name = displayName(ctx, uri)
-                val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }
+                val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)!!.use { it.readCapped(MAX_FILE_BYTES) } }
                 when {
                     bytes.size > 4 && bytes[0] == 0xD0.toByte() && bytes[1] == 0xCF.toByte() ->
                         throw IllegalArgumentException("This is an old .xls file. Open it in Excel or Google Sheets and save it as .xlsx or .csv.")

@@ -34,6 +34,8 @@ class KanakkuApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Jobs.createChannels(this)
+        // Amounts everywhere (screens, widgets, exports) follow the currency chosen in Settings.
+        container.scope.launch { container.settings.flow.collect { Money.currency = dev.sandeep.kanakku.util.Currencies.of(it.currency) } }
         container.scope.launch {
             container.db.seedIfEmpty()
             container.catchUp()
@@ -67,9 +69,16 @@ data class Draft(
     val aiSuggestion: String? = null,
     val dedupeKey: String? = null,
     val photoPath: String? = null,
+    /** Set when the amount was paid in another currency; the note gets "$20 at ₹93.08" on save. */
+    val foreign: dev.sandeep.kanakku.util.Foreign? = null,
 ) {
+    private fun fullNote(): String {
+        val extra = foreign?.noteText()
+        return if (extra == null || note.contains(extra)) note.trim() else listOf(note.trim(), extra).filter { it.isNotBlank() }.joinToString(" · ")
+    }
+
     fun toExpense(): Expense = Expense(
-        id = id, amountPaise = amountPaise ?: 0, type = type, payee = payee.trim().capFirst(), note = note.trim().capFirst(),
+        id = id, amountPaise = amountPaise ?: 0, type = type, payee = payee.trim().capFirst(), note = fullNote().capFirst(),
         categoryId = categoryId, accountId = accountId, timestamp = Time.millis(dateTime), source = source,
         rawText = rawText, clipPath = clipPath, aiSuggestion = aiSuggestion, dedupeKey = dedupeKey, photoPath = photoPath,
     )
@@ -131,7 +140,8 @@ class AppContainer(val context: Context) {
     suspend fun promptContext(): Triple<PromptContext, List<Category>, List<Account>> {
         val cats = db.categories().all()
         val accs = db.accounts().all()
-        return Triple(PromptContext(LocalDateTime.now(), cats.map { it.name }, accs.map { it.displayName() }), cats, accs)
+        return Triple(PromptContext(LocalDateTime.now(), cats.map { it.name }, accs.map { it.displayName() },
+            dev.sandeep.kanakku.util.Languages.names(settings.current().languages), settings.current().currency), cats, accs)
     }
 
     /** Gemini first; on any failure, on-device speech to text and the rule-based parser. */
@@ -141,7 +151,7 @@ class AppContainer(val context: Context) {
         val reason: String = if (client == null) "No Gemini key set" else if (!online()) "You're offline" else {
             try {
                 val p = client.parseVoice(wav, ctx)
-                return fromAi(p, cats, accs, ctx.now).copy(source = Source.VOICE_AI, clipPath = null).also { wav.delete() }
+                return convertForeign(fromAi(p, cats, accs, ctx.now).copy(source = Source.VOICE_AI, clipPath = null), p.currency).also { wav.delete() }
             } catch (e: AiError) {
                 e.message ?: "Gemini failed"
             } catch (e: Exception) {
@@ -165,11 +175,34 @@ class AppContainer(val context: Context) {
         if (r0.payee.isNotBlank()) learned[r0.payee] = db.expenses().lastCategoryFor(r0.payee)?.let { id -> categories.firstOrNull { it.id == id }?.name }
         val r = LocalVoiceParser.parse(text, now, categories.map { it.name }, aliases(accounts)) { learned[it] }
         val res = DateResolver.resolveLocal(r.date, r.time, now)
-        return Draft(
+        return convertForeign(Draft(
             amountPaise = r.amountPaise, type = r.type, payee = r.payee, note = r.note,
             categoryId = CategoryPick.resolve(r.category, categories)?.id,
             accountId = r.accountId, dateTime = res.dateTime, inFuture = res.inFuture,
             source = Source.VOICE_OFFLINE, rawText = text,
+        ), dev.sandeep.kanakku.util.Currencies.spoken(text))
+    }
+
+    val rates by lazy { dev.sandeep.kanakku.util.Rates(File(context.filesDir, "rates").apply { mkdirs() }) }
+
+    /**
+     * An amount said in another currency ("20 dollars"), converted into yours at today's rate.
+     * The note keeps what was said and the rate. With no rate (offline, never fetched), the amount is
+     * left for you to fill in.
+     */
+    suspend fun convertForeign(d: Draft, foreign: String?): Draft {
+        val home = settings.current().currency
+        val said = d.amountPaise
+        if (foreign.isNullOrBlank() || foreign.equals(home, true) || said == null) return d
+        val from = dev.sandeep.kanakku.util.Currencies.any(foreign)
+        val saidText = Money.format(said, cur = from)
+        val q = kotlinx.coroutines.withContext(Dispatchers.IO) { rates.quote(from.code, home) }
+            ?: return d.copy(amountPaise = null, foreign = dev.sandeep.kanakku.util.Foreign(from.code, said, null),
+                notice = "You said $saidText. There's no exchange rate without internet: type the rate, or the amount in $home.")
+        return d.copy(
+            amountPaise = dev.sandeep.kanakku.util.Rates.convert(said, q.rate),
+            foreign = dev.sandeep.kanakku.util.Foreign(from.code, said, q.rate),
+            notice = d.notice ?: if (!q.fresh) "Converted from $saidText with the last rate saved on this phone." else null,
         )
     }
 

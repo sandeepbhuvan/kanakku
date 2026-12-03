@@ -25,7 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.DonutLarge
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -68,7 +68,6 @@ import dev.sandeep.kanakku.ui.EditScreen
 import dev.sandeep.kanakku.ui.ExpensesScreen
 import dev.sandeep.kanakku.ui.HomeScreen
 import dev.sandeep.kanakku.ui.KCard
-import dev.sandeep.kanakku.ui.MicAndAdd
 import dev.sandeep.kanakku.ui.RecurringScreen
 import dev.sandeep.kanakku.ui.SettingsScreen
 import dev.sandeep.kanakku.ui.SmsImportScreen
@@ -111,8 +110,7 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
     HOME("home", "Home", Icons.Rounded.DonutLarge),
     EXPENSES("expenses", "Expenses", Icons.AutoMirrored.Rounded.ReceiptLong),
     SPLIT("split", "Split", Icons.AutoMirrored.Rounded.CallSplit),
-    RECURRING("recurring", "Recurring", Icons.Rounded.Autorenew),
-    SETTINGS("settings", "Settings", Icons.Rounded.Settings),
+    MORE("more", "More", Icons.Rounded.MoreHoriz),
 }
 
 @Composable
@@ -172,27 +170,14 @@ private fun AppRoot(settings: AppSettings, incoming: MutableStateFlow<Intent?>) 
         containerColor = K.background,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            if (tab != null) NavigationBar(containerColor = K.surface) {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = t == tab,
-                        onClick = { goTo(t) },
-                        icon = { Icon(t.icon, null) }, label = { Text(t.label) },
-                        colors = NavigationBarItemDefaults.colors(indicatorColor = K.mint, selectedIconColor = K.ink, selectedTextColor = K.ink),
-                    )
-                }
-            }
-        },
-        floatingActionButton = {
-            when (tab) {
-                Tab.HOME, Tab.EXPENSES -> MicAndAdd(
+            if (tab != null) {
+                fun item(t: Tab) = dev.sandeep.kanakku.ui.NavItem(t.label, t.icon, t == tab) { goTo(t) }
+                dev.sandeep.kanakku.ui.MicBottomBar(
+                    left = listOf(item(Tab.HOME), item(Tab.EXPENSES)),
+                    right = listOf(item(Tab.SPLIT), item(Tab.MORE)),
                     onMic = { ctx.startActivity(Intent(ctx, VoiceCaptureActivity::class.java)) },
-                    onAdd = { nav.navigate("edit/0") },
+                    onType = { nav.navigate("edit/0") },
                 )
-                Tab.RECURRING -> FloatingActionButton(onClick = { newRule++ }, containerColor = K.mintStrong, contentColor = K.onMintStrong) {
-                    Icon(Icons.Rounded.Add, "Add a recurring entry")
-                }
-                else -> {}
             }
         },
     ) { pad ->
@@ -201,17 +186,38 @@ private fun AppRoot(settings: AppSettings, incoming: MutableStateFlow<Intent?>) 
                 HorizontalPager(pager, beyondViewportPageCount = 1, key = { Tab.entries[it].route }) { page ->
                     when (Tab.entries[page]) {
                         Tab.HOME -> HomeScreen(month, { month = it }, settings, pad,
-                            onCategory = { categoryFilter = it; goTo(Tab.EXPENSES) }, onOpen = { nav.navigate(it) })
-                        Tab.EXPENSES -> ExpensesScreen(month, { month = it }, categoryFilter, { categoryFilter = it }, pad, deleteWithUndo) { nav.navigate("edit/$it") }
+                            onCategory = { categoryFilter = it; goTo(Tab.EXPENSES) }, onAllExpenses = { categoryFilter = null; goTo(Tab.EXPENSES) },
+                            onEdit = { nav.navigate("edit/$it") }, onOpen = { nav.navigate(it) })
+                        Tab.EXPENSES -> ExpensesScreen(month, { month = it }, categoryFilter, { categoryFilter = it }, pad, deleteWithUndo,
+                            onAdd = { nav.navigate("edit/0") }) { nav.navigate("edit/$it") }
                         Tab.SPLIT -> dev.sandeep.kanakku.split.SplitScreen(split, pad) { nav.navigate(it) }
-                        Tab.RECURRING -> RecurringScreen(pad, newRule)
-                        Tab.SETTINGS -> SettingsScreen(settings, pad) { nav.navigate(it) }
+                        Tab.MORE -> SettingsScreen(settings, pad) { nav.navigate(it) }
                     }
                 }
             }
+            composable("recurring") {
+                Scaffold(
+                    containerColor = K.background,
+                    topBar = { dev.sandeep.kanakku.ui.KTopBar("Recurring", onBack = { nav.popBackStack() }) },
+                    floatingActionButton = {
+                        FloatingActionButton(onClick = { newRule++ }, containerColor = K.mintStrong, contentColor = K.onMintStrong) {
+                            Icon(Icons.Rounded.Add, "Add a recurring entry")
+                        }
+                    },
+                ) { p -> RecurringScreen(p, newRule) }
+            }
+            composable("breakdown") {
+                dev.sandeep.kanakku.ui.BreakdownScreen(month, { month = it }, onBack = { nav.popBackStack() }) { id ->
+                    categoryFilter = id; nav.popBackStack(); goTo(Tab.EXPENSES)
+                }
+            }
+            composable("languages") { dev.sandeep.kanakku.ui.LanguagesScreen(settings.languages) { nav.popBackStack() } }
             composable("edit/{id}") { e -> EditScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0L, deleteWithUndo) { nav.popBackStack() } }
             composable("apikey") { ApiKeyScreen({ nav.popBackStack() }) }
-            composable("accounts") { AccountsScreen { nav.popBackStack() } }
+            composable("accounts") { dev.sandeep.kanakku.ui.AccountsScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(it) }) }
+            composable("card/{id}") { e ->
+                dev.sandeep.kanakku.ui.CardScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0L, onBack = { nav.popBackStack() }, onOpen = { nav.navigate(it) })
+            }
             composable("categories") { CategoriesScreen { nav.popBackStack() } }
             composable("budgets") { BudgetsScreen { nav.popBackStack() } }
             composable("people") { dev.sandeep.kanakku.split.PeopleScreen { nav.popBackStack() } }
@@ -233,20 +239,21 @@ private fun Onboarding() {
     var step by rememberSaveable { mutableIntStateOf(0) }
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { step = 3 }
 
+    val settings by app.settings.flow.collectAsState(null)
     when (step) {
-        1 -> ApiKeyScreen(onBack = { step = 2 }, onboarding = true)
+        1 -> dev.sandeep.kanakku.ui.LanguagesScreen(settings?.languages ?: dev.sandeep.kanakku.util.Languages.DEFAULT, onboarding = true) { step = 4 }
+        4 -> ApiKeyScreen(onBack = { step = 2 }, onboarding = true)
         else -> Box(Modifier.fillMaxSize().background(K.background).padding(24.dp), contentAlignment = Alignment.Center) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 when (step) {
                     0 -> {
-                        Text("കണക്ക്", style = MaterialTheme.typography.displayMedium, color = K.mintStrong)
+                        Text("Kanakku", style = MaterialTheme.typography.displayMedium, color = K.mintStrong)
                         Text("Say what you spent. It lands on the right day.", style = MaterialTheme.typography.titleLarge)
                         KCard(color = K.mint) {
-                            Text("Tap the mic and say something like “lunch at Paragon 450 yesterday 2pm” or “auto 80 innale vaikittu”. Add the home-screen widget to record in one tap.",
+                            Text("Tap the mic and say something like “lunch at Paragon 450 yesterday 2pm” or “auto 80 kal shaam ko”, in English, your own language or a mix. Add the home-screen widget to record in one tap.",
                                 style = MaterialTheme.typography.bodyLarge)
                         }
-                        Button(onClick = { step = 1 }, modifier = Modifier.fillMaxWidth()) { Text("Set up Gemini (recommended)") }
-                        TextButton(onClick = { step = 2 }, modifier = Modifier.fillMaxWidth()) { Text("Skip: use offline voice only") }
+                        Button(onClick = { step = 1 }, modifier = Modifier.fillMaxWidth()) { Text("Get started") }
                     }
                     2 -> {
                         Text("Two permissions", style = MaterialTheme.typography.headlineSmall)

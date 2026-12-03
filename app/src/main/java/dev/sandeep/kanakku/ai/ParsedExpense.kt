@@ -23,6 +23,8 @@ data class ParsedExpense(
     val time: String? = null,
     val transcript: String? = null,
     val confidence: Double? = null,
+    /** ISO code when they named a currency other than their own ("20 dollars" → USD); the app converts. */
+    val currency: String? = null,
 )
 
 /**

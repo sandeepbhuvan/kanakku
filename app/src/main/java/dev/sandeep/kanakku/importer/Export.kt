@@ -36,10 +36,19 @@ object Export {
         )
     }
 
+    private val NUMBER = Regex("""-?\d+(\.\d+)?""")
+
+    /**
+     * Excel and Sheets run a cell that starts with = + - @ as a formula. A payee from a shared SMS
+     * or an imported file could be one, so such text gets a leading ' (numbers are left alone).
+     */
+    fun noFormula(v: String): String =
+        if (v.isNotEmpty() && v[0] in "=+-@\t\r" && !NUMBER.matches(v)) "'$v" else v
+
     fun csv(rows: List<List<String>>): String = buildString {
         append('﻿') // so Excel reads ₹ and Malayalam correctly
         (listOf(HEADER) + rows).forEach { r ->
-            append(r.joinToString(",") { v -> if (v.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + v.replace("\"", "\"\"") + "\"" else v })
+            append(r.map(::noFormula).joinToString(",") { v -> if (v.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + v.replace("\"", "\"\"") + "\"" else v })
             append("\r\n")
         }
     }

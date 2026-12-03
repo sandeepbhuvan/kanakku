@@ -78,7 +78,6 @@ fun RecurringScreen(padding: PaddingValues, editRequest: Int) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            Text("Recurring", style = MaterialTheme.typography.headlineSmall)
             Text("Added by themselves on the due date. You get a notification and can edit or delete the entry.",
                 style = MaterialTheme.typography.bodyMedium, color = K.inkMuted)
         }
@@ -140,7 +139,7 @@ private fun RuleDialog(
                     }
                 }
                 OutlinedTextField(r.payee, { r = r.copy(payee = it) }, label = { Text("Name (rent, Netflix, salary…)") }, singleLine = true)
-                OutlinedTextField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("Amount") }, prefix = { Text("₹ ") },
+                OutlinedTextField(amount, { amount = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("Amount") }, prefix = { Text(Money.symbol + " ") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Frequency.entries.forEach { f -> FilterChip(r.frequency == f, { r = r.copy(frequency = f) }, { Text(f.label) }) }

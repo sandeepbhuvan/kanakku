@@ -30,7 +30,10 @@ data class SplitItem(val name: String, val amountPaise: Long, val sharedBy: Set<
 /** Tax, service, tip, delivery (positive) or a discount (negative); spread in proportion to what each person had. */
 data class SplitExtra(val name: String, val amountPaise: Long)
 
-enum class ShareKind(val label: String) { AMOUNT("₹"), PERCENT("%"), PARTS("parts") }
+enum class ShareKind(private val fixed: String?) {
+    AMOUNT(null), PERCENT("%"), PARTS("parts");
+    val label: String get() = fixed ?: dev.sandeep.kanakku.util.Money.symbol
+}
 
 /** An explicit share of a total when there are no items: "Medha pays 40%", "Arun pays 500", "I pay double". */
 data class Share(val person: String, val kind: ShareKind, val value: Double)

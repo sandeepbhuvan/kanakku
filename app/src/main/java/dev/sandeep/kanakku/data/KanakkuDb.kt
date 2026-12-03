@@ -12,11 +12,12 @@ import androidx.room.withTransaction
         Expense::class, Category::class, Account::class, Budget::class, RecurringRule::class,
         Person::class, SplitGroup::class, GroupMember::class, SplitRecord::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), // 2: people and groups for splits
         AutoMigration(from = 2, to = 3), // 3: expense photos, split history
+        AutoMigration(from = 3, to = 4), // 4: credit card statement day, due day and limit; EMIs
     ],
 )
 abstract class KanakkuDb : RoomDatabase() {

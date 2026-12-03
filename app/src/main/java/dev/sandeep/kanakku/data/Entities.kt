@@ -1,5 +1,6 @@
 package dev.sandeep.kanakku.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -67,7 +68,15 @@ data class Account(
     val bankName: String? = null,
     val nickname: String = "",
     val last4: String? = null,
+    // Credit cards only.
+    /** Day of the month the statement is made (1..31; short months use their last day). */
+    val statementDay: Int? = null,
+    /** Day of the month the bill is due; null = 20 days after the statement. */
+    val dueDay: Int? = null,
+    val limitPaise: Long? = null,
 ) {
+    val isCard: Boolean get() = mode == AccountMode.CREDIT_CARD
+
     fun displayName(): String = buildString {
         if (nickname.isNotBlank()) append(nickname) else {
             if (bankName != null) append(bankName).append(' ')
@@ -101,6 +110,10 @@ data class RecurringRule(
     /** Next date it is due, as epochDay. */
     val nextDueEpochDay: Long,
     val active: Boolean = true,
+    /** Instalments still to add; null = forever. Reaching 0 stops the rule. */
+    val remaining: Int? = null,
+    /** An EMI: shown on its card, with how many are left and when it ends. */
+    @ColumnInfo(defaultValue = "0") val isEmi: Boolean = false,
 )
 
 /** Someone you split bills with. "Me" is never stored. */

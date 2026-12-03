@@ -4,13 +4,14 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import kotlinx.serialization.Serializable
+import dev.sandeep.kanakku.importer.readCapped
 import kotlinx.serialization.json.Json
 
 /** A .kanakku file: everything on the phone except the API key and voice clips. */
 @Serializable
 data class BackupFile(
     val app: String = "kanakku",
-    val version: Int = 3,
+    val version: Int = 4,
     val createdAt: String,
     val categories: List<Category>,
     val accounts: List<Account>,
@@ -23,18 +24,20 @@ data class BackupFile(
     val groupMembers: List<GroupMember> = emptyList(),
     // Version 3.
     val splits: List<SplitRecord> = emptyList(),
+    // Version 4. EMIs are in [recurring]; card details are in [accounts].
+    val creditLimitTotal: Long? = null,
 )
 
 object Backup {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = false; encodeDefaults = true }
 
-    suspend fun export(context: Context, db: KanakkuDb, to: Uri): Int {
-        val file = snapshot(db)
+    suspend fun export(context: Context, db: KanakkuDb, to: Uri, creditLimitTotal: Long? = null): Int {
+        val file = snapshot(db, creditLimitTotal)
         context.contentResolver.openOutputStream(to, "wt")!!.use { it.write(encode(file)) }
         return file.expenses.size
     }
 
-    suspend fun snapshot(db: KanakkuDb): BackupFile = BackupFile(
+    suspend fun snapshot(db: KanakkuDb, creditLimitTotal: Long? = null): BackupFile = BackupFile(
             createdAt = java.time.LocalDateTime.now().toString(),
             categories = db.categories().all(),
             accounts = db.accounts().all(),
@@ -45,12 +48,15 @@ object Backup {
             groups = db.people().groups(),
             groupMembers = db.people().members(),
             splits = db.splits().all(),
+            creditLimitTotal = creditLimitTotal,
         )
 
     fun encode(f: BackupFile): ByteArray = json.encodeToString(BackupFile.serializer(), f).toByteArray()
 
     fun read(context: Context, from: Uri): BackupFile {
-        val text = context.contentResolver.openInputStream(from)!!.use { it.readBytes().decodeToString() }
+        val text = context.contentResolver.openInputStream(from)!!.use {
+            it.readCapped(dev.sandeep.kanakku.importer.MAX_FILE_BYTES, "This backup").decodeToString()
+        }
         return parse(text)
     }
 
@@ -61,7 +67,20 @@ object Backup {
     }
 
     /** Replaces everything on this phone with the backup. Ids are kept, so links stay intact. */
-    suspend fun restore(db: KanakkuDb, f: BackupFile) = db.withTransaction {
+    /**
+     * A backup's file paths can't be trusted: voice clips are never in backups, and a photo is kept only
+     * when it is a file inside this phone's own photo folder.
+     */
+    fun safePaths(expenses: List<Expense>, photoDir: java.io.File): List<Expense> {
+        val root = photoDir.canonicalFile
+        return expenses.map { e ->
+            val photo = e.photoPath?.let { java.io.File(it).canonicalFile }
+                ?.takeIf { it.parentFile == root && it.isFile }?.path
+            e.copy(clipPath = null, photoPath = photo)
+        }
+    }
+
+    suspend fun restore(db: KanakkuDb, f: BackupFile, photoDir: java.io.File) = db.withTransaction {
         db.expenses().deleteAll(); db.budgets().deleteAll(); db.recurring().deleteAll()
         db.accounts().deleteAll(); db.categories().deleteAll()
         db.categories().insertAll(f.categories)
@@ -69,7 +88,7 @@ object Backup {
         db.budgets().insertAll(f.budgets)
         db.recurring().insertAll(f.recurring)
         // Photos aren't in backups: keep the link only when the photo is still on this phone.
-        db.expenses().insertAll(f.expenses.map { e -> if (e.photoPath != null && !java.io.File(e.photoPath).exists()) e.copy(photoPath = null) else e })
+        db.expenses().insertAll(safePaths(f.expenses, photoDir))
         db.people().deleteAllMembers(); db.people().deleteAllGroups(); db.people().deleteAllPeople()
         db.people().insertPeople(f.people)
         db.people().insertGroups(f.groups)

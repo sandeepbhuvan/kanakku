@@ -232,7 +232,7 @@ class VoiceCaptureActivity : ComponentActivity() {
     private fun Recording() {
         val scale by animateFloatAsState(1f + level * 0.6f, label = "level")
         Text("Say what you spent", style = MaterialTheme.typography.titleMedium, color = K.lavenderStrong)
-        Text("“Lunch at Paragon 450 yesterday 2pm” · “auto 80 innale vaikittu”", style = MaterialTheme.typography.bodyMedium, color = K.ink)
+        Text("“Lunch 450 yesterday 2pm” · “auto 80 kal shaam” · “chaya 20 innale”", style = MaterialTheme.typography.bodyMedium, color = K.ink)
         Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(88.dp).scale(scale).clip(CircleShape).background(K.lavenderStrong.copy(alpha = 0.25f)))
             Box(Modifier.size(80.dp).clip(CircleShape).background(K.mintStrong).clickable { recorder?.stop() }, contentAlignment = Alignment.Center) {

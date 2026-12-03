@@ -67,8 +67,13 @@ object Jobs {
         val today = LocalDate.now()
         val added = mutableListOf<String>()
         for (rule in app.db.recurring().due(today.toEpochDay())) {
-            val (dates, next) = RecurringEngine.catchUp(LocalDate.ofEpochDay(rule.nextDueEpochDay), rule.frequency, rule.anchorDay, today)
+            val (all, after) = RecurringEngine.catchUp(LocalDate.ofEpochDay(rule.nextDueEpochDay), rule.frequency, rule.anchorDay, today)
+            // An EMI stops after its last instalment.
+            val dates = rule.remaining?.let { all.take(it.coerceAtLeast(0)) } ?: all
+            val next = if (dates.size < all.size) all[dates.size] else after
+            val keys = app.db.expenses().dedupeKeys().toHashSet()
             for (d in dates) {
+                if ("rec|${rule.id}|$d" in keys) continue
                 app.db.expenses().insert(Expense(
                     amountPaise = rule.amountPaise, type = rule.type, payee = rule.payee, categoryId = rule.categoryId,
                     accountId = rule.accountId, timestamp = Time.millis(LocalDateTime.of(d, LocalTime.of(9, 0))),
@@ -76,7 +81,8 @@ object Jobs {
                 ))
                 added += "${rule.payee} ${Money.format(rule.amountPaise)}"
             }
-            app.db.recurring().upsert(rule.copy(nextDueEpochDay = next.toEpochDay()))
+            val left = rule.remaining?.let { it - dates.size }
+            app.db.recurring().upsert(rule.copy(nextDueEpochDay = next.toEpochDay(), remaining = left, active = rule.active && (left == null || left > 0)))
         }
         if (added.isNotEmpty()) {
             notify(app.context, CH_RECURRING, 1001, "Recurring added",
