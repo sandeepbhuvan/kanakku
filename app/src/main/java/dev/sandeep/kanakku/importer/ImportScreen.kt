@@ -367,7 +367,7 @@ private fun ReviewStep(
         var d by remember(i) { mutableStateOf(rows[i].d) }
         AlertDialog(
             onDismissRequest = { editing = null },
-            text = { Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) { ExpenseEditor(d, categories, accounts, { d = it }, highlightMissing = true) } },
+            text = { Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) { ExpenseEditor(d, categories, accounts, { d = it }, highlightMissing = true, allowPhoto = false) } },
             confirmButton = { TextButton(onClick = { rows[i] = rows[i].copy(d = d, selected = true, touched = true); editing = null }) { Text("Done") } },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
         )

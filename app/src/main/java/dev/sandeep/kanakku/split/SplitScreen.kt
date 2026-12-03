@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PersonAdd
@@ -111,7 +112,9 @@ fun SplitScreen(vm: SplitViewModel, padding: PaddingValues, onOpen: (String) -> 
         camera.launch(uri)
     }
 
+    val keepHistory by remember { app.settings.flow }.collectAsState(null)
     fun finish() = scope.launch {
+        vm.saveHistory()
         val d = vm.myShareDraft()
         if (d == null) vm.reset() else { closing = d; askAdd = true }
     }
@@ -125,10 +128,12 @@ fun SplitScreen(vm: SplitViewModel, padding: PaddingValues, onOpen: (String) -> 
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Split a bill", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = K.mintStrong, modifier = Modifier.weight(1f))
+                if (keepHistory?.keepSplitHistory == true) IconButton(onClick = { onOpen("splits") }) { Icon(Icons.Rounded.History, "Past splits", tint = K.ink) }
                 IconButton(onClick = { onOpen("people") }) { Icon(Icons.Rounded.Groups, "People and groups", tint = K.ink) }
                 if (vm.hasResult || vm.text.isNotBlank() || vm.bill != null || vm.people.size > 1) TextButton(onClick = { finish() }) { Text("Done") }
             }
-            Text("Nothing here is saved. When you're done you can add your own share to your expenses.",
+            Text(if (keepHistory?.keepSplitHistory == true) "Done saves this split to Past splits, and you can add your own share to your expenses."
+                else "Nothing here is saved. When you're done you can add your own share to your expenses.",
                 style = MaterialTheme.typography.bodySmall, color = K.inkMuted)
         }
 

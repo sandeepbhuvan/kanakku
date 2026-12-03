@@ -83,6 +83,35 @@ fun SettingsScreen(settings: AppSettings, padding: PaddingValues, onOpen: (Strin
     val app = ctx.app
     val scope = rememberCoroutineScope()
     var pendingRestore by remember { mutableStateOf<BackupFile?>(null) }
+    var exportAsk by remember { mutableStateOf(false) }
+    var exportAll by remember { mutableStateOf(true) }
+
+    suspend fun exportRows(): List<List<String>> {
+        val list = if (exportAll) app.db.expenses().all()
+        else java.time.YearMonth.now().let { m -> dev.sandeep.kanakku.util.Time.monthRange(m).let { (f, t) -> app.db.expenses().betweenOnce(f, t).sortedBy { it.timestamp } } }
+        return dev.sandeep.kanakku.importer.Export.rows(list, app.db.categories().all(), app.db.accounts().all())
+    }
+    fun exported(r: Result<Int>) = Toast.makeText(ctx, r.fold({ "Exported $it entries" }, { "Couldn't export: ${it.message}" }), Toast.LENGTH_LONG).show()
+    val xlsxLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            exported(runCatching {
+                val rows = exportRows()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ctx.contentResolver.openOutputStream(uri, "wt")!!.use { dev.sandeep.kanakku.importer.Export.xlsx(rows, it) } }
+                rows.size
+            })
+        }
+    }
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            exported(runCatching {
+                val rows = exportRows()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(dev.sandeep.kanakku.importer.Export.csv(rows).toByteArray()) } }
+                rows.size
+            })
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
@@ -124,9 +153,19 @@ fun SettingsScreen(settings: AppSettings, padding: PaddingValues, onOpen: (Strin
         item { NavRow("Categories", "Add, rename, recolour") { onOpen("categories") } }
         item { NavRow("Monthly budgets", "Overall and per category") { onOpen("budgets") } }
         item { NavRow("People and groups", "Who you usually split bills with") { onOpen("people") } }
+        item { SwitchRow("Keep split history (who still owes you)", settings.keepSplitHistory) { v -> scope.launch { app.settings.setKeepSplitHistory(v) } } }
+        item { NavRow("Quick add widget", if (settings.quickMode == dev.sandeep.kanakku.data.QuickMode.CUSTOM) "Shows your 3 chips" else "Shows your most frequent entries") { onOpen("quickadd") } }
         item { SectionLabel("Import and backup") }
         item { NavRow("Import this month's bank SMS", if (settings.smsImportDone) "Done once; you can import again" else "Share or paste them in; edit each one after") { onOpen("sms") } }
         item { NavRow("Import from Excel, CSV or JSON", "Adds entries. You choose what happens on days that already have some") { onOpen("import") } }
+        item {
+            val on = listOfNotNull(
+                settings.localEvery.takeIf { it != dev.sandeep.kanakku.data.BackupEvery.OFF && settings.localFolder != null }?.let { "phone folder ${it.label.lowercase()}" },
+                settings.driveEvery.takeIf { it != dev.sandeep.kanakku.data.BackupEvery.OFF && settings.driveEmail != null }?.let { "Drive ${it.label.lowercase()}" },
+            )
+            NavRow("Automatic backups", if (on.isEmpty()) "Off: back up to a phone folder or Google Drive on a schedule" else "On: " + on.joinToString(", ")) { onOpen("backups") }
+        }
+        item { NavRow("Export to Excel or CSV", "A sheet of your entries; it can be imported back") { exportAsk = true } }
         item { NavRow("Back up to a file", "Move your data to another phone") { exportLauncher.launch("kanakku-${LocalDate.now()}.kanakku.json") } }
         item { NavRow("Restore from a file", "Replaces everything on this phone") { importLauncher.launch(arrayOf("application/json", "application/octet-stream", "*/*")) } }
         item { SectionLabel("Look") }
@@ -136,10 +175,31 @@ fun SettingsScreen(settings: AppSettings, padding: PaddingValues, onOpen: (Strin
             }
         }
         item {
-            Text("Everything stays on this phone. Voice clips, bank SMS the phone can't read, and what you give the Split tab (text, voice, bill photos) go to Google's Gemini only when you've added a key.",
+            Text("Everything stays on this phone. Voice clips, bank SMS the phone can't read, and what you give the Split tab (text, voice, bill photos) go to Google's Gemini only when you've added a key. Backups go to Google Drive only if you connect it.",
                 style = MaterialTheme.typography.bodySmall, color = K.inkMuted, modifier = Modifier.padding(top = 16.dp))
         }
     }
+
+    if (exportAsk) AlertDialog(
+        onDismissRequest = { exportAsk = false },
+        title = { Text("Export entries") },
+        text = {
+            Column {
+                Text("Which entries?", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(exportAll, { exportAll = true }, { Text("All") })
+                    FilterChip(!exportAll, { exportAll = false }, { Text("This month") })
+                }
+            }
+        },
+        confirmButton = {
+            Row {
+                TextButton(onClick = { exportAsk = false; csvLauncher.launch("kanakku-${LocalDate.now()}.csv") }) { Text("CSV") }
+                TextButton(onClick = { exportAsk = false; xlsxLauncher.launch("kanakku-${LocalDate.now()}.xlsx") }) { Text("Excel") }
+            }
+        },
+        dismissButton = { TextButton(onClick = { exportAsk = false }) { Text("Cancel") } },
+    )
 
     pendingRestore?.let { f ->
         AlertDialog(

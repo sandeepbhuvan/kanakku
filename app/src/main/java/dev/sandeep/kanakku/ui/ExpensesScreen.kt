@@ -15,20 +15,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,8 +40,6 @@ import dev.sandeep.kanakku.ui.theme.Amount
 import dev.sandeep.kanakku.ui.theme.K
 import dev.sandeep.kanakku.util.Money
 import dev.sandeep.kanakku.util.Time
-import dev.sandeep.kanakku.widget.Widgets
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -60,12 +52,11 @@ fun ExpensesScreen(
     categoryFilter: Long?,
     onCategoryFilter: (Long?) -> Unit,
     padding: PaddingValues,
-    snackbar: SnackbarHostState,
+    onDelete: (Expense) -> Unit,
     onEdit: (Long) -> Unit,
 ) {
     val ctx = LocalContext.current
     val app = ctx.app
-    val scope = rememberCoroutineScope()
     val (from, to) = remember(month) { Time.monthRange(month) }
     val all by remember(month) { app.db.expenses().between(from, to) }.collectAsState(emptyList())
     val categories by remember { app.db.categories().observeAll() }.collectAsState(emptyList())
@@ -73,7 +64,8 @@ fun ExpensesScreen(
     var byCategory by remember { mutableStateOf(false) }
     var typeFilter by remember { mutableStateOf<TxType?>(null) }
     var accountFilter by remember { mutableStateOf<Long?>(null) }
-    var confirmDelete by remember { mutableStateOf<Expense?>(null) }
+    // The one row swiped open to show Delete.
+    var openId by remember { mutableStateOf<Long?>(null) }
 
     val list = all.filter { e ->
         (typeFilter == null || e.type == typeFilter) &&
@@ -127,30 +119,19 @@ fun ExpensesScreen(
                 }
             }
             items(rows, key = { it.id }) { e ->
-                ExpenseRow(e, categories, accounts, showDate = byCategory,
-                    modifier = Modifier.combinedClickable(onClick = { onEdit(e.id) }, onLongClick = { confirmDelete = e }))
+                SwipeToReveal(
+                    open = openId == e.id,
+                    onOpenChange = { o -> openId = if (o) e.id else if (openId == e.id) null else openId },
+                    onDelete = { openId = null; onDelete(e) },
+                ) {
+                    ExpenseRow(e, categories, accounts, showDate = byCategory,
+                        modifier = Modifier.combinedClickable(
+                            onClick = { if (openId != null) openId = null else onEdit(e.id) },
+                            onLongClick = { openId = e.id },
+                        ))
+                }
             }
         }
-    }
-
-    confirmDelete?.let { e ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text("Delete this entry?") },
-            text = { Text("${e.payee.ifBlank { "Entry" }} · ${Money.format(e.amountPaise)}") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = null
-                    scope.launch {
-                        app.db.expenses().delete(e)
-                        Widgets.refresh(ctx)
-                        val r = snackbar.showSnackbar("Deleted", "Undo", duration = SnackbarDuration.Short)
-                        if (r == SnackbarResult.ActionPerformed) { app.db.expenses().insert(e); Widgets.refresh(ctx) }
-                    }
-                }) { Text("Delete", color = K.negative) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
-        )
     }
 }
 
@@ -181,6 +162,7 @@ fun ExpenseRow(e: Expense, categories: List<Category>, accounts: List<Account>, 
                     Source.IMPORT -> add("imported")
                     else -> {}
                 }
+                if (e.photoPath != null) add("photo")
                 if (e.aiSuggestion != null) add("AI correction waiting")
             }.joinToString(" · ")
             Text(sub, style = MaterialTheme.typography.bodySmall, color = if (e.aiSuggestion != null) K.lavenderStrong else K.inkMuted,

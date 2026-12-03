@@ -1,6 +1,30 @@
 package dev.sandeep.kanakku.ui
 
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
+import dev.sandeep.kanakku.app
+import dev.sandeep.kanakku.util.Images
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +94,7 @@ fun ExpenseEditor(
     accounts: List<Account>,
     onChange: (Draft) -> Unit,
     highlightMissing: Boolean = false,
+    allowPhoto: Boolean = true,
 ) {
     var amountText by remember(draft.id, draft.rawText, draft.amountPaise == null) {
         mutableStateOf(draft.amountPaise?.let { Money.inputText(it) } ?: "")
@@ -156,6 +181,8 @@ fun ExpenseEditor(
             value = draft.note, onValueChange = { onChange(draft.copy(note = it)) },
             label = { Text("Note (optional)") }, modifier = Modifier.fillMaxWidth(),
         )
+
+        if (allowPhoto) PhotoField(draft.photoPath) { onChange(draft.copy(photoPath = it)) }
     }
 
     if (showDate) {
@@ -216,6 +243,73 @@ fun SuggestionBanner(text: String, onApply: () -> Unit, onDismiss: () -> Unit) {
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
             TextButton(onClick = onDismiss) { Text("Keep mine", color = K.lavenderStrong) }
             TextButton(onClick = onApply) { Text("Use Gemini's", color = K.lavenderStrong) }
+        }
+    }
+}
+
+/** An optional photo of the bill or receipt: camera or gallery, kept small in the app's own storage. */
+@Composable
+fun PhotoField(path: String?, onChange: (String?) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf<Uri?>(null) }
+    var full by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun keep(uri: Uri) {
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    val f = File(ctx.app.photoDir(), "photo_${System.currentTimeMillis()}.jpg")
+                    f.writeBytes(Images.shrink(ctx, uri))
+                    f.path
+                }
+            }
+            r.fold({ onChange(it); error = null }, { error = "Couldn't add that photo: ${it.message}" })
+        }
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) pending?.let { keep(it) } }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { keep(it) } }
+    fun takePhoto() {
+        val dir = File(ctx.cacheDir, "bills").apply { mkdirs() }
+        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", File(dir, "photo_${System.currentTimeMillis()}.jpg"))
+        pending = uri
+        camera.launch(uri)
+    }
+    val thumb by produceState<Bitmap?>(null, path) { value = path?.let { withContext(Dispatchers.IO) { Images.load(it, 400) } } }
+
+    Text("Photo (optional)", style = MaterialTheme.typography.labelLarge, color = K.inkMuted)
+    if (path == null) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { takePhoto() }) {
+                Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(18.dp)); Text("  Camera")
+            }
+            OutlinedButton(onClick = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                Icon(Icons.Rounded.Image, null, Modifier.size(18.dp)); Text("  Gallery")
+            }
+        }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val t = thumb
+            if (t != null) {
+                Image(t.asImageBitmap(), "Photo", Modifier.size(88.dp).clip(RoundedCornerShape(12.dp)).clickable { full = true }, contentScale = ContentScale.Crop)
+            } else {
+                Text("The photo isn't on this phone.", style = MaterialTheme.typography.bodySmall, color = K.inkMuted)
+            }
+            Column {
+                if (t != null) TextButton(onClick = { full = true }) { Text("View") }
+                TextButton(onClick = { onChange(null) }) { Text("Remove", color = K.negative) }
+            }
+        }
+    }
+    error?.let { Text(it, color = K.negative, style = MaterialTheme.typography.bodySmall) }
+
+    if (full && path != null) {
+        val big by produceState<Bitmap?>(null, path) { value = withContext(Dispatchers.IO) { Images.load(path, 2000) } }
+        Dialog(onDismissRequest = { full = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxSize().background(Color.Black).clickable { full = false }, contentAlignment = Alignment.Center) {
+                big?.let { Image(it.asImageBitmap(), "Photo", Modifier.fillMaxWidth(), contentScale = ContentScale.Fit) }
+            }
         }
     }
 }

@@ -12,6 +12,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.nullable
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -22,6 +24,16 @@ private val Context.store by preferencesDataStore("settings")
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/** How often an automatic backup runs. */
+enum class BackupEvery(val label: String, val hours: Long) { OFF("Off", 0), HOURLY("Every hour", 1), DAILY("Every day", 24), WEEKLY("Every week", 168) }
+
+/** What the quick-add widget shows. */
+enum class QuickMode { FREQUENT, CUSTOM }
+
+/** One of the three chips you set for the quick-add widget. */
+@kotlinx.serialization.Serializable
+data class QuickChip(val name: String, val amountPaise: Long, val categoryId: Long? = null, val accountId: Long? = null)
+
 data class AppSettings(
     val hasApiKey: Boolean = false,
     val model: String = "",
@@ -31,6 +43,20 @@ data class AppSettings(
     val onboardingDone: Boolean = false,
     val smsImportDone: Boolean = false,
     val offlineLanguage: String = "en-IN",
+    val keepSplitHistory: Boolean = false,
+    val quickMode: QuickMode = QuickMode.FREQUENT,
+    /** Always 3 slots; null = empty. */
+    val quickChips: List<QuickChip?> = listOf(null, null, null),
+    val localEvery: BackupEvery = BackupEvery.OFF,
+    /** A folder tree Uri the user picked, with persisted access. */
+    val localFolder: String? = null,
+    val driveEvery: BackupEvery = BackupEvery.OFF,
+    /** The Google account Drive backups go to; null = not connected. */
+    val driveEmail: String? = null,
+    val driveFolderId: String? = null,
+    /** "time · ok" or "time · failed: why", for Settings. */
+    val lastLocal: String? = null,
+    val lastDrive: String? = null,
 )
 
 class Settings(private val context: Context) {
@@ -44,7 +70,20 @@ class Settings(private val context: Context) {
         val onboarding = booleanPreferencesKey("onboarding_done")
         val smsDone = booleanPreferencesKey("sms_import_done")
         val offlineLang = stringPreferencesKey("offline_lang")
+        val splitHistory = booleanPreferencesKey("split_history")
+        val quickMode = stringPreferencesKey("quick_mode")
+        val quickChips = stringPreferencesKey("quick_chips")
+        val localEvery = stringPreferencesKey("backup_local_every")
+        val localFolder = stringPreferencesKey("backup_local_folder")
+        val driveEvery = stringPreferencesKey("backup_drive_every")
+        val driveEmail = stringPreferencesKey("backup_drive_email")
+        val driveFolder = stringPreferencesKey("backup_drive_folder")
+        val lastLocal = stringPreferencesKey("backup_last_local")
+        val lastDrive = stringPreferencesKey("backup_last_drive")
     }
+
+    private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    private val chipsSer = ListSerializer(QuickChip.serializer().nullable)
 
     val flow: Flow<AppSettings> = context.store.data.map { p -> p.toSettings() }
 
@@ -59,7 +98,20 @@ class Settings(private val context: Context) {
         onboardingDone = this[K.onboarding] ?: false,
         smsImportDone = this[K.smsDone] ?: false,
         offlineLanguage = this[K.offlineLang] ?: "en-IN",
+        keepSplitHistory = this[K.splitHistory] ?: false,
+        quickMode = this[K.quickMode]?.let { runCatching { QuickMode.valueOf(it) }.getOrNull() } ?: QuickMode.FREQUENT,
+        quickChips = this[K.quickChips]?.let { runCatching { json.decodeFromString(chipsSer, it) }.getOrNull() }
+            ?.let { (it + listOf(null, null, null)).take(3) } ?: listOf(null, null, null),
+        localEvery = every(this[K.localEvery]),
+        localFolder = this[K.localFolder],
+        driveEvery = every(this[K.driveEvery]),
+        driveEmail = this[K.driveEmail],
+        driveFolderId = this[K.driveFolder],
+        lastLocal = this[K.lastLocal],
+        lastDrive = this[K.lastDrive],
     )
+
+    private fun every(v: String?) = v?.let { runCatching { BackupEvery.valueOf(it) }.getOrNull() } ?: BackupEvery.OFF
 
     suspend fun apiKey(): String? = context.store.data.first()[K.apiKey]?.let { KeyCipher.decrypt(it) }
 
@@ -76,6 +128,19 @@ class Settings(private val context: Context) {
     suspend fun setOnboardingDone() = context.store.edit { it[K.onboarding] = true }
     suspend fun setSmsImportDone() = context.store.edit { it[K.smsDone] = true }
     suspend fun setOfflineLanguage(tag: String) = context.store.edit { it[K.offlineLang] = tag }
+    suspend fun setKeepSplitHistory(v: Boolean) = context.store.edit { it[K.splitHistory] = v }
+    suspend fun setQuickMode(m: QuickMode) = context.store.edit { it[K.quickMode] = m.name }
+    suspend fun setQuickChips(chips: List<QuickChip?>) = context.store.edit { it[K.quickChips] = json.encodeToString(chipsSer, chips) }
+    suspend fun setLocalBackup(every: BackupEvery, folder: String?) = context.store.edit {
+        it[K.localEvery] = every.name
+        if (folder == null) it.remove(K.localFolder) else it[K.localFolder] = folder
+    }
+    suspend fun setDriveBackup(every: BackupEvery, email: String?) = context.store.edit {
+        it[K.driveEvery] = every.name
+        if (email == null) { it.remove(K.driveEmail); it.remove(K.driveFolder) } else it[K.driveEmail] = email
+    }
+    suspend fun setDriveFolderId(id: String?) = context.store.edit { if (id == null) it.remove(K.driveFolder) else it[K.driveFolder] = id }
+    suspend fun setLastBackup(drive: Boolean, status: String) = context.store.edit { it[if (drive) K.lastDrive else K.lastLocal] = status }
 }
 
 /** AES-GCM with a key that never leaves the Android Keystore. */

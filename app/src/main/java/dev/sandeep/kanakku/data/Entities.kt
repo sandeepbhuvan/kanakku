@@ -43,6 +43,8 @@ data class Expense(
     val aiSuggestion: String? = null,
     /** Duplicate guard for SMS imports. */
     val dedupeKey: String? = null,
+    /** A photo of the bill or receipt, in filesDir/photos. Backups keep the path but not the photo. */
+    val photoPath: String? = null,
 )
 
 @Serializable
@@ -124,3 +126,18 @@ data class SplitGroup(
     indices = [Index("personId")],
 )
 data class GroupMember(val groupId: Long, val personId: Long)
+
+/** A finished split, kept only when "Keep split history" is on. [sharesJson] is a list of [SplitShare]. */
+@Serializable
+@Entity(tableName = "split_record", indices = [Index("timestamp")])
+data class SplitRecord(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestamp: Long,
+    val title: String,
+    val totalPaise: Long,
+    val sharesJson: String,
+)
+
+/** One person's part of a saved split. */
+@Serializable
+data class SplitShare(val name: String, val paise: Long, val settled: Boolean = false)

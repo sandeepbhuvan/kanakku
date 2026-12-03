@@ -38,11 +38,13 @@ import java.util.concurrent.TimeUnit
 object Jobs {
     private const val CH_RECURRING = "recurring"
     private const val CH_SUGGEST = "suggest"
+    private const val CH_BACKUP = "backup"
 
     fun createChannels(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_RECURRING, "Recurring expenses added", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(CH_SUGGEST, "AI corrections", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CH_BACKUP, "Backup problems", NotificationManager.IMPORTANCE_DEFAULT))
     }
 
     fun schedule(c: Context) {
@@ -91,6 +93,11 @@ object Jobs {
         }
         // clips from voice notes that were never saved
         File(app.context.filesDir, "clips").listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
+        // Photos no entry uses any more (deleted entries, removed or replaced photos, restores). Kept a day so Undo works.
+        val dayAgo = System.currentTimeMillis() - 86_400_000L
+        val used = app.db.expenses().photoPaths().toSet()
+        File(app.context.filesDir, "photos").listFiles()?.filter { it.path !in used && it.lastModified() < dayAgo }?.forEach { it.delete() }
+        File(app.context.cacheDir, "bills").listFiles()?.filter { it.lastModified() < dayAgo }?.forEach { it.delete() }
     }
 
     /** Re-parse offline saves with Gemini; keep a suggestion only when it disagrees. */
@@ -115,6 +122,8 @@ object Jobs {
             }
         }
     }
+
+    fun notifyBackup(c: Context, title: String, text: String) = notify(c, CH_BACKUP, 3001, title, text)
 
     private fun notify(c: Context, channel: String, id: Int, title: String, text: String, expenseId: Long? = null) {
         if (ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&

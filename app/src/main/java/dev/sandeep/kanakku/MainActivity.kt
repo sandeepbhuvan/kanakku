@@ -147,6 +147,23 @@ private fun AppRoot(settings: AppSettings, incoming: MutableStateFlow<Intent?>) 
     val pager = rememberPagerState { Tab.entries.size }
     val scope = rememberCoroutineScope()
     fun goTo(t: Tab) = scope.launch { pager.animateScrollToPage(t.ordinal) }
+    // Deletes right away with an Undo bar. Runs in this scope so leaving the screen doesn't cancel the Undo.
+    // Clip and photo files are kept; the daily clean-up removes the ones no entry uses.
+    val deleteWithUndo: (dev.sandeep.kanakku.data.Expense) -> Unit = { e ->
+        scope.launch {
+            ctx.app.db.expenses().delete(e)
+            dev.sandeep.kanakku.widget.Widgets.refresh(ctx)
+            snackbar.currentSnackbarData?.dismiss()
+            val r = snackbar.showSnackbar(
+                "Deleted ${e.payee.ifBlank { "entry" }} · ${dev.sandeep.kanakku.util.Money.format(e.amountPaise)}", "Undo",
+                duration = androidx.compose.material3.SnackbarDuration.Long,
+            )
+            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                ctx.app.db.expenses().insert(e)
+                dev.sandeep.kanakku.widget.Widgets.refresh(ctx)
+            }
+        }
+    }
     val onTabs = route == "tabs"
     val tab = if (onTabs) Tab.entries[pager.currentPage] else null
     androidx.activity.compose.BackHandler(enabled = onTabs && pager.currentPage != 0) { goTo(Tab.HOME) }
@@ -185,19 +202,22 @@ private fun AppRoot(settings: AppSettings, incoming: MutableStateFlow<Intent?>) 
                     when (Tab.entries[page]) {
                         Tab.HOME -> HomeScreen(month, { month = it }, settings, pad,
                             onCategory = { categoryFilter = it; goTo(Tab.EXPENSES) }, onOpen = { nav.navigate(it) })
-                        Tab.EXPENSES -> ExpensesScreen(month, { month = it }, categoryFilter, { categoryFilter = it }, pad, snackbar) { nav.navigate("edit/$it") }
+                        Tab.EXPENSES -> ExpensesScreen(month, { month = it }, categoryFilter, { categoryFilter = it }, pad, deleteWithUndo) { nav.navigate("edit/$it") }
                         Tab.SPLIT -> dev.sandeep.kanakku.split.SplitScreen(split, pad) { nav.navigate(it) }
                         Tab.RECURRING -> RecurringScreen(pad, newRule)
                         Tab.SETTINGS -> SettingsScreen(settings, pad) { nav.navigate(it) }
                     }
                 }
             }
-            composable("edit/{id}") { e -> EditScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0L) { nav.popBackStack() } }
+            composable("edit/{id}") { e -> EditScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0L, deleteWithUndo) { nav.popBackStack() } }
             composable("apikey") { ApiKeyScreen({ nav.popBackStack() }) }
             composable("accounts") { AccountsScreen { nav.popBackStack() } }
             composable("categories") { CategoriesScreen { nav.popBackStack() } }
             composable("budgets") { BudgetsScreen { nav.popBackStack() } }
             composable("people") { dev.sandeep.kanakku.split.PeopleScreen { nav.popBackStack() } }
+            composable("splits") { dev.sandeep.kanakku.split.SplitHistoryScreen { nav.popBackStack() } }
+            composable("quickadd") { dev.sandeep.kanakku.ui.QuickAddScreen { nav.popBackStack() } }
+            composable("backups") { dev.sandeep.kanakku.backup.BackupScreen { nav.popBackStack() } }
             composable("import") { dev.sandeep.kanakku.importer.ImportScreen { nav.popBackStack() } }
             composable("sms") { SmsImportScreen(sharedText) { sharedText = null; nav.popBackStack() } }
         }

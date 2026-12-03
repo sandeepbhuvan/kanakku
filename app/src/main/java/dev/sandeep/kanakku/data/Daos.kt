@@ -73,6 +73,12 @@ interface ExpenseDao {
     @Query("SELECT * FROM expense ORDER BY timestamp")
     suspend fun all(): List<Expense>
 
+    @Query("SELECT photoPath FROM expense WHERE photoPath IS NOT NULL")
+    suspend fun photoPaths(): List<String>
+
+    @Query("SELECT clipPath FROM expense WHERE clipPath IS NOT NULL")
+    suspend fun clipPaths(): List<String>
+
     /** One-off tidy-up for entries saved before notes and payees were capitalised. */
     @Query(
         "UPDATE expense SET note = UPPER(SUBSTR(note, 1, 1)) || SUBSTR(note, 2), " +
@@ -166,4 +172,14 @@ interface PeopleDao {
 
     @Transaction suspend fun deletePerson(id: Long) { dropPersonFromGroups(id); deletePersonRow(id) }
     @Transaction suspend fun deleteGroup(id: Long) { clearGroup(id); deleteGroupRow(id) }
+}
+
+@Dao
+interface SplitRecordDao {
+    @Query("SELECT * FROM split_record ORDER BY timestamp DESC") fun observeAll(): Flow<List<SplitRecord>>
+    @Query("SELECT * FROM split_record ORDER BY timestamp") suspend fun all(): List<SplitRecord>
+    @Upsert suspend fun upsert(r: SplitRecord): Long
+    @Insert suspend fun insertAll(r: List<SplitRecord>)
+    @Delete suspend fun delete(r: SplitRecord)
+    @Query("DELETE FROM split_record") suspend fun deleteAll()
 }

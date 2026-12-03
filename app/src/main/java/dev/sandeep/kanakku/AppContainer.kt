@@ -66,11 +66,12 @@ data class Draft(
     val notice: String? = null,
     val aiSuggestion: String? = null,
     val dedupeKey: String? = null,
+    val photoPath: String? = null,
 ) {
     fun toExpense(): Expense = Expense(
         id = id, amountPaise = amountPaise ?: 0, type = type, payee = payee.trim().capFirst(), note = note.trim().capFirst(),
         categoryId = categoryId, accountId = accountId, timestamp = Time.millis(dateTime), source = source,
-        rawText = rawText, clipPath = clipPath, aiSuggestion = aiSuggestion, dedupeKey = dedupeKey,
+        rawText = rawText, clipPath = clipPath, aiSuggestion = aiSuggestion, dedupeKey = dedupeKey, photoPath = photoPath,
     )
 
     companion object {
@@ -78,8 +79,16 @@ data class Draft(
             id = e.id, amountPaise = e.amountPaise, type = e.type, payee = e.payee, note = e.note,
             categoryId = e.categoryId, accountId = e.accountId, dateTime = Time.dateTime(e.timestamp), source = e.source,
             rawText = e.rawText, clipPath = e.clipPath, aiSuggestion = e.aiSuggestion, dedupeKey = e.dedupeKey,
+            photoPath = e.photoPath,
         )
     }
+}
+
+/** Picks one of your own categories: the named one, else "Others", else none (then you must pick). */
+object CategoryPick {
+    fun others(cats: List<Category>): Category? = cats.firstOrNull { it.name.equals("Others", true) }
+    fun resolve(name: String?, cats: List<Category>): Category? =
+        name?.trim()?.takeIf { it.isNotEmpty() }?.let { n -> cats.firstOrNull { it.name.equals(n, true) } } ?: others(cats)
 }
 
 class AppContainer(val context: Context) {
@@ -158,7 +167,7 @@ class AppContainer(val context: Context) {
         val res = DateResolver.resolveLocal(r.date, r.time, now)
         return Draft(
             amountPaise = r.amountPaise, type = r.type, payee = r.payee, note = r.note,
-            categoryId = (categories.firstOrNull { it.name == r.category } ?: others(categories))?.id,
+            categoryId = CategoryPick.resolve(r.category, categories)?.id,
             accountId = r.accountId, dateTime = res.dateTime, inFuture = res.inFuture,
             source = Source.VOICE_OFFLINE, rawText = text,
         )
@@ -170,14 +179,16 @@ class AppContainer(val context: Context) {
             amountPaise = p.amount?.let { Money.toPaise(it) },
             type = if (p.type.equals("CREDIT", true)) TxType.CREDIT else TxType.DEBIT,
             payee = p.payee.orEmpty().capFirst(), note = p.note.orEmpty().capFirst(),
-            categoryId = (cats.firstOrNull { it.name.equals(p.category, true) } ?: others(cats))?.id,
+            categoryId = CategoryPick.resolve(p.category, cats)?.id,
             accountId = accs.firstOrNull { it.displayName().equals(p.account, true) }?.id,
             dateTime = res.dateTime, inFuture = res.inFuture, rawText = p.transcript.orEmpty(),
         )
     }
 
     /** The fallback when nothing matched: your "Others" category, or null (then you must pick one). */
-    fun others(cats: List<Category>): Category? = cats.firstOrNull { it.name.equals("Others", true) }
+    fun others(cats: List<Category>): Category? = CategoryPick.others(cats)
+
+    fun photoDir(): File = File(context.filesDir, "photos").apply { mkdirs() }
 
     private fun aliases(accounts: List<Account>) = accounts.map { a ->
         val words = mutableListOf<String>()

@@ -12,14 +12,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,7 +43,7 @@ import java.time.format.DateTimeFormatter
 
 /** Add (id = 0) or edit an entry. */
 @Composable
-fun EditScreen(id: Long, onDone: () -> Unit) {
+fun EditScreen(id: Long, onDelete: (dev.sandeep.kanakku.data.Expense) -> Unit, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val app = ctx.app
     val scope = rememberCoroutineScope()
@@ -53,7 +51,6 @@ fun EditScreen(id: Long, onDone: () -> Unit) {
     val accounts by remember { app.db.accounts().observeAll() }.collectAsState(emptyList())
     var draft by remember { mutableStateOf<Draft?>(if (id == 0L) Draft() else null) }
     var tried by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
 
     LaunchedEffect(id) { if (id != 0L) draft = app.db.expenses().get(id)?.let { Draft.from(it) } ?: Draft() }
 
@@ -61,7 +58,7 @@ fun EditScreen(id: Long, onDone: () -> Unit) {
         containerColor = K.background,
         topBar = {
             KTopBar(if (id == 0L) "New entry" else "Edit entry", onBack = onDone) {
-                if (id != 0L) IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, "Delete") }
+                if (id != 0L) IconButton(onClick = { scope.launch { app.db.expenses().get(id)?.let(onDelete); onDone() } }) { Icon(Icons.Rounded.Delete, "Delete") }
             }
         },
     ) { pad ->
@@ -110,18 +107,4 @@ fun EditScreen(id: Long, onDone: () -> Unit) {
             else if (tried && d.categoryId == null) Text("Pick a category.", color = K.negative)
         }
     }
-
-    if (confirmDelete) AlertDialog(
-        onDismissRequest = { confirmDelete = false },
-        title = { Text("Delete this entry?") },
-        confirmButton = {
-            TextButton(onClick = {
-                scope.launch {
-                    app.db.expenses().get(id)?.let { e -> e.clipPath?.let { File(it).delete() }; app.db.expenses().delete(e) }
-                    Widgets.refresh(ctx); onDone()
-                }
-            }) { Text("Delete", color = K.negative) }
-        },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
-    )
 }

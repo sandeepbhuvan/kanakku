@@ -335,13 +335,19 @@ class QuickAddWidget : GlanceAppWidget() {
         val since = Time.millis(LocalDateTime.now().minusDays(90))
         val dao = context.app.db.expenses()
         val firstItems = dao.frequent(since)
+        val settingsFlow = context.app.settings.flow
+        val firstSettings = context.app.settings.current()
         provideContent {
-            val items by remember { dao.frequentFlow(since) }.collectAsState(firstItems)
+            val frequent by remember { dao.frequentFlow(since) }.collectAsState(firstItems)
+            val s by remember { settingsFlow }.collectAsState(firstSettings)
+            // Your own 3 chips, or the entries you repeat most.
+            val custom = s.quickMode == dev.sandeep.kanakku.data.QuickMode.CUSTOM
+            val items = if (custom) s.quickChips.filterNotNull().map { Frequent(it.name, it.amountPaise, it.categoryId, it.accountId, 0) } else frequent
             val (p, hidden) = state()
             Row(GlanceModifier.fillMaxSize().cornerRadius(28.dp).background(p.bg).padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (items.isEmpty()) {
-                    Text("Your most frequent entries show up here once you repeat one.",
+                    Text(if (custom) "Set your chips in Kanakku › Settings › Quick add widget." else "Your most frequent entries show up here once you repeat one.",
                         GlanceModifier.defaultWeight().padding(horizontal = 6.dp), style = TextStyle(color = p.muted, fontSize = 12.sp), maxLines = 2)
                 }
                 items.forEach { f -> QuickChip(f, p, hidden); Spacer(GlanceModifier.width(6.dp)) }
@@ -379,7 +385,9 @@ class QuickAdd : ActionCallback {
         val paise = parameters[amount] ?: return
         context.app.db.expenses().insert(Expense(
             amountPaise = paise, payee = name,
-            categoryId = parameters[category]?.takeIf { it > 0 }, accountId = parameters[account]?.takeIf { it > 0 },
+            // Older entries can have no category: those go to Others like everything else.
+            categoryId = parameters[category]?.takeIf { it > 0 } ?: context.app.others(context.app.db.categories().all())?.id,
+            accountId = parameters[account]?.takeIf { it > 0 },
             timestamp = System.currentTimeMillis(), source = Source.MANUAL,
         ))
         Handler(Looper.getMainLooper()).post { Toast.makeText(context, "Saved $name ${Money.format(paise)}", Toast.LENGTH_SHORT).show() }

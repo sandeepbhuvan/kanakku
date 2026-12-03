@@ -21,8 +21,8 @@ android {
         applicationId = "dev.sandeep.kanakku"
         minSdk = 29
         targetSdk = 37
-        versionCode = 17
-        versionName = "0.17"
+        versionCode = 18
+        versionName = "0.18"
     }
     signingConfigs {
         if (storeFilePath != null) {
@@ -72,6 +72,8 @@ dependencies {
     // On-device text reading for bill photos when Gemini isn't available. The Play-services build keeps the
     // model out of the APK (the bundled one adds ~40 MB of native code); Play services downloads it once.
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
+    // Google sign-in for Drive backups (drive.file scope); the Drive calls themselves go through OkHttp.
+    implementation("com.google.android.gms:play-services-auth:21.6.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 

@@ -11,7 +11,7 @@ A voice-first expense tracker for Android. Tap the mic (in the app or on the hom
   - Date only means 12:00 on that date.
   - "Yesterday", "innale", "last Saturday" and "the 5th" are worked out from today.
 - **Dashboard:** spent, received, and net (received − spent: green when positive, red when negative), a category donut, and per-category totals with budget bars.
-- **Expenses:** grouped by day or by category, with filters for type and account. Tap an entry to edit it. Long-press to delete; you get an undo.
+- **Expenses:** grouped by day or by category, with filters for type and account. Tap an entry to edit it, or swipe it left to delete; you get an Undo. Entries can have a photo of the bill.
 - **Recurring:** its own tab. Rent, subscriptions and salary are added on the due date, and you get a notification.
 - **Accounts:** a bank plus a mode (cash, savings/UPI, debit card, credit card, net banking, wallet, prepaid). Kerala banks are listed first. Co-operative banks go in through "Other".
 - **Bank SMS import:** select messages in your Messages app, share them to Kanakku (or paste them in), check the list, and import. The app has no SMS permission and never reads your inbox. The phone parses common Indian bank formats itself. If you allow it, Gemini reads only the messages the phone can't.
@@ -20,9 +20,12 @@ A voice-first expense tracker for Android. Tap the mic (in the app or on the hom
   - mic + add with today's total (2×1)
   - recent entries (4×2, resizable)
   - category donut with a budget ring (2×2, stretches to 4×2 with received and net)
-  - quick add of your three most repeated entries (4×1)
+  - quick add (4×1): your three most repeated entries, or three chips you set in Settings
   - An eye button hides amounts on the money widgets.
-- **Backup / restore:** a `.kanakku.json` file for moving your data to another phone. All data stays on the phone.
+- **Split a bill:** type it, say it, or photograph the bill. Shares per person, with an optional history of who still owes you.
+- **Import / export:** Excel (.xlsx), CSV and JSON in; Excel and CSV out.
+- **Backups:** a manual `.kanakku.json` file, plus automatic backups (hourly, daily or weekly) to a phone folder or to your own Google Drive. Photos aren't included.
+- **Privacy:** no server, accounts, ads or analytics. See the [privacy policy](https://sandeepbhuvan.github.io/kanakku/privacy.html).
 
 ## Build
 

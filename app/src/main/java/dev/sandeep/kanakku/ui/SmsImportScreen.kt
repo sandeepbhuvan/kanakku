@@ -189,7 +189,7 @@ fun SmsImportScreen(sharedText: String?, onBack: () -> Unit) {
                             val learned = p.payee.takeIf { it.isNotBlank() }?.let { app.db.expenses().lastCategoryFor(it) }
                             val dt = LocalDateTime.of(p.date ?: LocalDate.now(), p.time ?: LocalTime.NOON)
                             Expense(amountPaise = p.amountPaise ?: 0, type = p.type, payee = p.payee,
-                                categoryId = learned ?: cats.firstOrNull { it.name == catName }?.id ?: cats.firstOrNull { it.name == "Others" }?.id,
+                                categoryId = learned ?: dev.sandeep.kanakku.CategoryPick.resolve(catName, cats)?.id,
                                 accountId = acc?.id, timestamp = Time.millis(dt), source = Source.SMS, rawText = p.raw, dedupeKey = p.dedupeKey())
                         }
                         app.db.expenses().insertAll(list)

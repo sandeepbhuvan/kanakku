@@ -3,8 +3,6 @@ package dev.sandeep.kanakku.split
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Matrix
-import android.media.ExifInterface
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -28,7 +26,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -58,6 +55,8 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     /** Set once there is something to show below the input card. */
     var hasResult by mutableStateOf(false)
 
+    /** The saved history row for this split, so pressing Done twice doesn't save it twice. */
+    private var historyId: Long? = null
     private var recorder: WavRecorder? = null
     private var job: Job? = null
 
@@ -68,6 +67,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         text = ""; people.clear(); people += ME; items.clear(); extras.clear(); shares.clear()
         totalPaise = null; merchant = ""; category = null; bill = null; billPreview = null
         notice = null; heard = null; busy = false; recording = false; hasResult = false
+        historyId = null
     }
 
     // ------------------------------------------------------------ people
@@ -205,7 +205,12 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         val guess = category ?: CategoryKeywords.match(LocalVoiceParser.tokenize(merchant + " " + items.joinToString(" ") { it.name }))
         val cat = cats.firstOrNull { it.name.equals(guess, true) } ?: app.others(cats)
         val others = people.filter { it != ME }
+        // The bill photo comes along as the expense's photo.
+        val photo = bill?.let { jpeg ->
+            withContext(Dispatchers.IO) { runCatching { File(app.photoDir(), "photo_${System.currentTimeMillis()}.jpg").apply { writeBytes(jpeg) }.path }.getOrNull() }
+        }
         return Draft(
+            photoPath = photo,
             amountPaise = mine,
             payee = merchant.ifBlank { items.firstOrNull()?.name.orEmpty() },
             note = if (others.isEmpty()) "" else "Split ${people.size} ways with ${others.joinToString(", ")}",
@@ -216,27 +221,24 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun save(d: Draft) { app.save(d) }
 
+    /** Saves the split to Past splits, only when "Keep split history" is on. */
+    suspend fun saveHistory() {
+        if (!app.settings.current().keepSplitHistory) return
+        val r = result
+        val shares = r.perPerson.filter { it.value != 0L }.map { dev.sandeep.kanakku.data.SplitShare(it.key, it.value) }
+        if (shares.isEmpty()) return
+        val rec = dev.sandeep.kanakku.data.SplitRecord(
+            id = historyId ?: 0, timestamp = System.currentTimeMillis(),
+            title = merchant.ifBlank { items.firstOrNull()?.name ?: "Split ${people.size} ways" },
+            totalPaise = r.computedTotal, sharesJson = SplitHistory.encode(shares),
+        )
+        val id = app.db.splits().upsert(rec)
+        if (historyId == null) historyId = id
+    }
+
     // ------------------------------------------------------------ images
 
-    /** Upright JPEG no larger than 1600 px on the long side. */
-    private fun shrink(uri: Uri): ByteArray {
-        val cr = app.context.contentResolver
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        cr.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1600) sample *= 2
-        var bmp = cr.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }!!
-        val rotation = runCatching {
-            cr.openInputStream(uri)!!.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
-        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-        val deg = when (rotation) { ExifInterface.ORIENTATION_ROTATE_90 -> 90f; ExifInterface.ORIENTATION_ROTATE_180 -> 180f; ExifInterface.ORIENTATION_ROTATE_270 -> 270f; else -> 0f }
-        val scale = minOf(1f, 1600f / maxOf(bmp.width, bmp.height))
-        if (deg != 0f || scale < 1f) {
-            val m = Matrix().apply { postScale(scale, scale); postRotate(deg) }
-            bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
-        }
-        return ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
-    }
+    private fun shrink(uri: Uri): ByteArray = dev.sandeep.kanakku.util.Images.shrink(app.context, uri)
 
     /** The phone's own text reader (ML Kit, on-device). Lines top to bottom. */
     private suspend fun readBill(jpeg: ByteArray): String {
