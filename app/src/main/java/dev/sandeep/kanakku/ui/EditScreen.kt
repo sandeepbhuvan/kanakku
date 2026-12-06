@@ -18,6 +18,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -51,8 +52,14 @@ fun EditScreen(id: Long, onDelete: (dev.sandeep.kanakku.data.Expense) -> Unit, o
     val accounts by remember { app.db.accounts().observeAll() }.collectAsState(emptyList())
     var draft by remember { mutableStateOf<Draft?>(null) }
     var tried by remember { mutableStateOf(false) }
+    // The category the entry had when opened, and the "change all of this payee's entries?" question.
+    var openedCategory by remember { mutableStateOf<Long?>(null) }
+    var askAll by remember { mutableStateOf<Pair<Draft, Int>?>(null) }
 
-    LaunchedEffect(id) { draft = (if (id != 0L) app.db.expenses().get(id)?.let { Draft.from(it) } else null) ?: app.newDraft() }
+    LaunchedEffect(id) {
+        draft = (if (id != 0L) app.db.expenses().get(id)?.let { Draft.from(it) } else null) ?: app.newDraft()
+        openedCategory = draft?.categoryId
+    }
 
     Scaffold(
         containerColor = K.background,
@@ -100,8 +107,37 @@ fun EditScreen(id: Long, onDelete: (dev.sandeep.kanakku.data.Expense) -> Unit, o
                 Button(onClick = {
                     tried = true
                     if (d.amountPaise == null || d.categoryId == null) return@Button
-                    scope.launch { app.save(d); Widgets.refresh(ctx); onDone() }
+                    scope.launch {
+                        app.save(d); Widgets.refresh(ctx)
+                        // Changed the category of an existing entry: offer to do the same for the payee's other entries.
+                        val key = dev.sandeep.kanakku.data.PayeeMemory.key(d.payee)
+                        val others = if (id != 0L && d.payee.isNotBlank() && d.categoryId != openedCategory)
+                            app.db.expenses().payeeStats().filter { it.key == key && it.categoryId != d.categoryId }.sumOf { it.n } else 0
+                        if (others > 0) askAll = d to others else onDone()
+                    }
                 }) { Text("Save") }
+            }
+            askAll?.let { (saved, n) ->
+                val catName = categories.firstOrNull { it.id == saved.categoryId }?.name ?: "this category"
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { askAll = null; onDone() },
+                    title = { Text("Change ${saved.payee}'s other entries?") },
+                    text = { Text("$n more ${if (n == 1) "entry" else "entries"} from ${saved.payee} ${if (n == 1) "is" else "are"} in another category. " +
+                        "Move ${if (n == 1) "it" else "them"} to $catName too? New entries from ${saved.payee} will go there as well.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            askAll = null
+                            scope.launch {
+                                val key = dev.sandeep.kanakku.data.PayeeMemory.key(saved.payee)
+                                val rule = app.db.payees().get(key)
+                                app.db.expenses().recategorisePayee(key, saved.categoryId!!)
+                                app.db.payees().upsert(dev.sandeep.kanakku.data.PayeeRule(key, rule?.name ?: saved.payee.trim(), saved.categoryId, rule?.accountId))
+                                Widgets.refresh(ctx); onDone()
+                            }
+                        }) { Text("Change all") }
+                    },
+                    dismissButton = { TextButton(onClick = { askAll = null; onDone() }) { Text("Just this one") } },
+                )
             }
             if (tried && d.amountPaise == null) Text("Add an amount first.", color = K.negative)
             else if (tried && d.categoryId == null) Text("Pick a category.", color = K.negative)

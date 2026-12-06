@@ -127,6 +127,7 @@ class AppContainer(val context: Context) {
     /** Recurring items due and old clips: runs on app open, widget tap and from WorkManager. */
     suspend fun catchUp() {
         Jobs.runRecurring(this)
+        runCatching { dev.sandeep.kanakku.work.Alerts.checkBudgets(this) }
         Jobs.cleanupClips(this)
         db.expenses().capitaliseText()
         refreshDefaultModel()
@@ -151,9 +152,28 @@ class AppContainer(val context: Context) {
         val words = accs.zip(aliases(accs)).associate { (a, al) ->
             a.displayName() to (al.aliases + listOfNotNull(a.last4?.let { "card ending $it" })).distinct()
         }
+        val payees = runCatching { dev.sandeep.kanakku.data.PayeeMemory.promptLines(payeeInfos(), cats, accs) }.getOrDefault(emptyList())
         return Triple(PromptContext(LocalDateTime.now(), cats.map { it.name }, accs.map { it.displayName() },
             dev.sandeep.kanakku.util.Languages.names(settings.current().languages), settings.current().currency,
-            accountWords = words, customCategories = cats.map { it.name }.filter { n -> builtIn.none { it.equals(n, true) } }), cats, accs)
+            accountWords = words, customCategories = cats.map { it.name }.filter { n -> builtIn.none { it.equals(n, true) } },
+            payees = payees), cats, accs)
+    }
+
+    suspend fun payeeInfos(): List<dev.sandeep.kanakku.data.PayeeInfo> =
+        dev.sandeep.kanakku.data.PayeeMemory.summarise(db.expenses().payeeStats(), db.payees().all())
+
+    /**
+     * Applies what Kanakku remembers about the payee: your rule's category (unless [heard] names a category),
+     * else a learned one in place of Others; the payee's usual account when none was said; your spelling.
+     */
+    suspend fun withPayeeMemory(d: Draft, heard: String, cats: List<Category>): Draft {
+        if (d.payee.isBlank()) return d
+        val key = dev.sandeep.kanakku.data.PayeeMemory.key(d.payee)
+        val info = payeeInfos().firstOrNull { it.key == key } ?: return d
+        val named = LocalVoiceParser.namedCategory(heard, cats.map { it.name }) != null
+        val a = dev.sandeep.kanakku.data.PayeeMemory.apply(d.categoryId, d.accountId, d.payee, info, named, others(cats)?.id)
+        return d.copy(categoryId = a.categoryId, accountId = a.accountId?.takeIf { id -> db.accounts().all().any { it.id == id } } ?: d.accountId,
+            payee = a.payee)
     }
 
     /** Fills in your default account when the entry has none (you didn't say how you paid). */
@@ -172,7 +192,8 @@ class AppContainer(val context: Context) {
         val reason: String = if (client == null) "No Gemini key set" else if (!online()) "You're offline" else {
             try {
                 val p = client.parseVoice(wav, ctx)
-                return withDefaultAccount(convertForeign(fromAi(p, cats, accs, ctx.now).copy(source = Source.VOICE_AI, clipPath = null), p.currency)).also { wav.delete() }
+                val ai = withPayeeMemory(fromAi(p, cats, accs, ctx.now), p.transcript.orEmpty(), cats)
+                return withDefaultAccount(convertForeign(ai.copy(source = Source.VOICE_AI, clipPath = null), p.currency)).also { wav.delete() }
             } catch (e: AiError) {
                 e.message ?: "Gemini failed"
             } catch (e: Exception) {
@@ -196,12 +217,12 @@ class AppContainer(val context: Context) {
         if (r0.payee.isNotBlank()) learned[r0.payee] = db.expenses().lastCategoryFor(r0.payee)?.let { id -> categories.firstOrNull { it.id == id }?.name }
         val r = LocalVoiceParser.parse(text, now, categories.map { it.name }, aliases(accounts)) { learned[it] }
         val res = DateResolver.resolveLocal(r.date, r.time, now)
-        return withDefaultAccount(convertForeign(Draft(
+        return withDefaultAccount(convertForeign(withPayeeMemory(Draft(
             amountPaise = r.amountPaise, type = r.type, payee = r.payee, note = r.note,
             categoryId = CategoryPick.resolve(r.category, categories)?.id,
             accountId = r.accountId, dateTime = res.dateTime, inFuture = res.inFuture,
             source = Source.VOICE_OFFLINE, rawText = text,
-        ), dev.sandeep.kanakku.util.Currencies.spoken(text)))
+        ), text, categories), dev.sandeep.kanakku.util.Currencies.spoken(text)))
     }
 
     val rates by lazy { dev.sandeep.kanakku.util.Rates(File(context.filesDir, "rates").apply { mkdirs() }) }
@@ -251,6 +272,7 @@ class AppContainer(val context: Context) {
         db.withTransaction {
             db.expenses().moveCategory(travel.id, transport.id)
             db.recurring().moveCategory(travel.id, transport.id)
+            db.payees().moveCategory(travel.id, transport.id)
             val budgets = db.budgets().all()
             budgets.firstOrNull { it.categoryId == travel.id }?.let { tb ->
                 val pb = budgets.firstOrNull { it.categoryId == transport.id }?.amountPaise ?: 0
@@ -295,6 +317,7 @@ class AppContainer(val context: Context) {
 
     suspend fun save(d: Draft): Long {
         val e = d.toExpense()
-        return if (e.id == 0L) db.expenses().insert(e) else { db.expenses().upsert(e); e.id }
+        return (if (e.id == 0L) db.expenses().insert(e) else { db.expenses().upsert(e); e.id })
+            .also { dev.sandeep.kanakku.work.Alerts.checkSoon(this) }
     }
 }

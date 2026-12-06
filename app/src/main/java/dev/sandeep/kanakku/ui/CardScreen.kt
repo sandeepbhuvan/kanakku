@@ -169,7 +169,7 @@ fun AccountsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
         AccountDialog(a, onSave = { scope.launch { app.db.accounts().upsert(it) }; editing = null },
             onDelete = if (a.id != 0L) ({
                 scope.launch {
-                    app.db.expenses().clearAccount(a.id); app.db.recurring().deleteEmisFor(a.id); app.db.recurring().clearAccount(a.id); app.db.accounts().delete(a)
+                    app.db.expenses().clearAccount(a.id); app.db.payees().clearAccount(a.id); app.db.recurring().deleteEmisFor(a.id); app.db.recurring().clearAccount(a.id); app.db.accounts().delete(a)
                     if (settings?.defaultAccountId == a.id) app.settings.setDefaultAccount(null)
                 }
                 editing = null
@@ -292,12 +292,21 @@ fun CardScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit) {
                 if (last != null) item {
                     Heading("Last statement")
                     val days = java.time.temporal.ChronoUnit.DAYS.between(today, last.due)
+                    val paidKey = dev.sandeep.kanakku.work.Reminders.paidKey(card.id, last.due)
+                    val paid = paidKey in (settings?.paidBills ?: emptySet())
                     BillRow(last, lastTotal, when {
+                        paid -> "Paid · was due ${last.due.format(DAY)}"
                         days > 1 -> "Due in $days days, on ${last.due.format(DAY)}"
                         days == 1L -> "Due tomorrow"
                         days == 0L -> "Due today"
                         else -> "Was due ${last.due.format(DAY)}"
-                    }, highlight = days in 0..5)
+                    }, highlight = !paid && days in 0..5)
+                    if (lastTotal > 0) TextButton(onClick = {
+                        scope.launch {
+                            app.settings.markBillPaid(paidKey, !paid)
+                            if (!paid) dev.sandeep.kanakku.work.Reminders.cancel(app.context, 4000 + card.id.toInt())
+                        }
+                    }) { Text(if (paid) "Not paid yet" else "Mark as paid") }
                 }
 
                 // ---- EMIs

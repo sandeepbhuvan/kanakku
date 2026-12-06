@@ -116,6 +116,17 @@ data class RecurringRule(
     @ColumnInfo(defaultValue = "0") val isEmi: Boolean = false,
 )
 
+/** Your own rule for a payee, set on the Payees screen. [key] is the payee lowercased and trimmed. */
+@Serializable
+@Entity(tableName = "payee_rule")
+data class PayeeRule(
+    @PrimaryKey val key: String,
+    /** How the payee is written on new entries. */
+    val name: String,
+    val categoryId: Long? = null,
+    val accountId: Long? = null,
+)
+
 /** Someone you split bills with. "Me" is never stored. */
 @Serializable
 @Entity(tableName = "person")

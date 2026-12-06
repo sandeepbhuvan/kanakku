@@ -96,6 +96,24 @@ interface ExpenseDao {
     @Query("UPDATE expense SET categoryId = NULL WHERE categoryId = :categoryId") suspend fun clearCategory(categoryId: Long)
     @Query("UPDATE expense SET accountId = NULL WHERE accountId = :accountId") suspend fun clearAccount(accountId: Long)
     @Query("UPDATE expense SET categoryId = :to WHERE categoryId = :from") suspend fun moveCategory(from: Long, to: Long)
+
+    /** Per payee, category and account: how many entries, their total, and the latest (whose spelling is [PayeeStat.name]). */
+    @Query(
+        "SELECT LOWER(TRIM(payee)) AS `key`, payee AS name, categoryId, accountId, COUNT(*) AS n, SUM(amountPaise) AS total, " +
+            "MAX(timestamp) AS lastAt FROM expense WHERE TRIM(payee) != '' GROUP BY LOWER(TRIM(payee)), categoryId, accountId"
+    )
+    suspend fun payeeStats(): List<PayeeStat>
+
+    @Query(
+        "SELECT LOWER(TRIM(payee)) AS `key`, payee AS name, categoryId, accountId, COUNT(*) AS n, SUM(amountPaise) AS total, " +
+            "MAX(timestamp) AS lastAt FROM expense WHERE TRIM(payee) != '' GROUP BY LOWER(TRIM(payee)), categoryId, accountId"
+    )
+    fun payeeStatsFlow(): Flow<List<PayeeStat>>
+
+    @Query("SELECT COUNT(*) FROM expense WHERE LOWER(TRIM(payee)) = :key") suspend fun countPayee(key: String): Int
+    @Query("UPDATE expense SET categoryId = :categoryId WHERE LOWER(TRIM(payee)) = :key") suspend fun recategorisePayee(key: String, categoryId: Long)
+    @Query("UPDATE expense SET accountId = :accountId WHERE LOWER(TRIM(payee)) = :key") suspend fun reaccountPayee(key: String, accountId: Long)
+    @Query("UPDATE expense SET payee = :name WHERE LOWER(TRIM(payee)) = :key") suspend fun renamePayee(key: String, name: String)
     @Query("DELETE FROM expense") suspend fun deleteAll()
     @Query("DELETE FROM expense WHERE timestamp >= :from AND timestamp < :to") suspend fun deleteBetween(from: Long, to: Long)
 }
@@ -151,6 +169,20 @@ interface RecurringDao {
     @Query("UPDATE recurring SET accountId = NULL WHERE accountId = :accountId") suspend fun clearAccount(accountId: Long)
     @Query("UPDATE recurring SET categoryId = :to WHERE categoryId = :from") suspend fun moveCategory(from: Long, to: Long)
     @Query("DELETE FROM recurring") suspend fun deleteAll()
+}
+
+@Dao
+interface PayeeRuleDao {
+    @Query("SELECT * FROM payee_rule") fun observeAll(): Flow<List<PayeeRule>>
+    @Query("SELECT * FROM payee_rule") suspend fun all(): List<PayeeRule>
+    @Query("SELECT * FROM payee_rule WHERE `key` = :key") suspend fun get(key: String): PayeeRule?
+    @Upsert suspend fun upsert(r: PayeeRule)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertAll(r: List<PayeeRule>)
+    @Query("DELETE FROM payee_rule WHERE `key` = :key") suspend fun delete(key: String)
+    @Query("UPDATE payee_rule SET categoryId = NULL WHERE categoryId = :categoryId") suspend fun clearCategory(categoryId: Long)
+    @Query("UPDATE payee_rule SET accountId = NULL WHERE accountId = :accountId") suspend fun clearAccount(accountId: Long)
+    @Query("UPDATE payee_rule SET categoryId = :to WHERE categoryId = :from") suspend fun moveCategory(from: Long, to: Long)
+    @Query("DELETE FROM payee_rule") suspend fun deleteAll()
 }
 
 @Dao

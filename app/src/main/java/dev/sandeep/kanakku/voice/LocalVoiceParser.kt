@@ -435,6 +435,15 @@ object LocalVoiceParser {
 
     // ---------------------------------------------------------------- category
 
+    /** A category named outright in [text] ("rent 15000", "put it under food"), else null. */
+    fun namedCategory(text: String, categories: List<String>): String? {
+        val toks = tokenize(text)
+        return categories.firstOrNull { c ->
+            val parts = tokenize(c)
+            parts.isNotEmpty() && toks.size >= parts.size && toks.windowed(parts.size).any { it == parts }
+        }
+    }
+
     private fun pickCategory(payee: String, toks: List<String>, categories: List<String>, learned: (String) -> String?, type: TxType): String? {
         fun real(name: String?) = name?.let { n -> categories.firstOrNull { it.equals(n, ignoreCase = true) } }
         if (payee.isNotBlank()) real(learned(payee))?.let { return it }

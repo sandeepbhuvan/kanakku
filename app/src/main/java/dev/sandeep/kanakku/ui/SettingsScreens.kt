@@ -159,6 +159,7 @@ fun SettingsScreen(settings: AppSettings, padding: PaddingValues, onOpen: (Strin
         item { SectionLabel("Your data") }
         item { NavRow("Accounts and credit cards", "Banks, cash, wallets; card bills, limits and EMIs") { onOpen("accounts") } }
         item { NavRow("Categories", "Add, rename, recolour") { onOpen("categories") } }
+        item { NavRow("Payees", "Fix a payee everywhere; its usual category and account") { onOpen("payees") } }
         item { NavRow("Monthly budgets", "Overall and per category") { onOpen("budgets") } }
         item { NavRow("People and groups", "Who you usually split bills with") { onOpen("people") } }
         item { SwitchRow("Keep split history (who still owes you)", settings.keepSplitHistory) { v -> scope.launch { app.settings.setKeepSplitHistory(v) } } }
@@ -482,7 +483,7 @@ fun CategoriesScreen(onBack: () -> Unit) {
     }
     editing?.let { c ->
         CategoryDialog(c, onSave = { scope.launch { app.db.categories().upsert(it) }; editing = null },
-            onDelete = if (c.id != 0L) ({ scope.launch { app.db.expenses().clearCategory(c.id); app.db.budgets().remove(c.id); app.db.categories().delete(c) }; editing = null }) else null,
+            onDelete = if (c.id != 0L) ({ scope.launch { app.db.expenses().clearCategory(c.id); app.db.payees().clearCategory(c.id); app.db.budgets().remove(c.id); app.db.categories().delete(c) }; editing = null }) else null,
             onDismiss = { editing = null })
     }
 }

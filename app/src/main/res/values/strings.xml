@@ -1,4 +1,8 @@
 <resources>
+    <string name="shortcut_say">Say an expense</string>
+    <string name="shortcut_type">Type an expense</string>
+    <string name="shortcut_split">Split a bill</string>
+    <string name="tile_say">Say an expense</string>
     <string name="widget_mic_desc">Tap to say an expense</string>
     <string name="widget_today_desc">Mic, + and what you spent today</string>
     <string name="widget_recent_desc">Month total and your latest entries</string>

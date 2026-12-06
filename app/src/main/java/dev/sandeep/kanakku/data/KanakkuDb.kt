@@ -10,14 +10,15 @@ import androidx.room.withTransaction
 @Database(
     entities = [
         Expense::class, Category::class, Account::class, Budget::class, RecurringRule::class,
-        Person::class, SplitGroup::class, GroupMember::class, SplitRecord::class,
+        Person::class, SplitGroup::class, GroupMember::class, SplitRecord::class, PayeeRule::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), // 2: people and groups for splits
         AutoMigration(from = 2, to = 3), // 3: expense photos, split history
         AutoMigration(from = 3, to = 4), // 4: credit card statement day, due day and limit; EMIs
+        AutoMigration(from = 4, to = 5), // 5: payee rules
     ],
 )
 abstract class KanakkuDb : RoomDatabase() {
@@ -28,6 +29,7 @@ abstract class KanakkuDb : RoomDatabase() {
     abstract fun recurring(): RecurringDao
     abstract fun people(): PeopleDao
     abstract fun splits(): SplitRecordDao
+    abstract fun payees(): PayeeRuleDao
 
     /** Adds the default categories and a Cash account on first run. */
     suspend fun seedIfEmpty() = withTransaction {

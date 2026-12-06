@@ -209,6 +209,8 @@ data class PromptContext(
     val accountWords: Map<String, List<String>> = emptyMap(),
     /** Categories the user added themselves, beyond the built-in ones. */
     val customCategories: List<String> = emptyList(),
+    /** "KSRTC → Transport, Cash": how the user usually files their payees. */
+    val payees: List<String> = emptyList(),
 )
 
 object Prompts {
@@ -250,6 +252,11 @@ Rules:
                 append("\n- ").append(a)
                 c.accountWords[a]?.takeIf { it.isNotEmpty() }?.let { append(": ").append(it.joinToString(", ")) }
             }
+        }
+        if (c.payees.isNotEmpty()) {
+            append("\nPayees the user has paid before, with the category and account they usually use. When the note is about one of them, ")
+                .append("write the payee exactly this way and use that category; use that account only if they didn't say how they paid:")
+            c.payees.forEach { append("\n- ").append(it) }
         }
     }
 

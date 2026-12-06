@@ -45,12 +45,16 @@ object Jobs {
         nm.createNotificationChannel(NotificationChannel(CH_RECURRING, "Recurring expenses added", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(CH_SUGGEST, "AI corrections", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(CH_BACKUP, "Backup problems", NotificationManager.IMPORTANCE_DEFAULT))
+        Reminders.createChannels(c)
     }
 
     fun schedule(c: Context) {
         val wm = WorkManager.getInstance(c)
         wm.enqueueUniquePeriodicWork("daily", ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<DailyWorker>(1, TimeUnit.DAYS).build())
+        wm.enqueueUniquePeriodicWork("reminders", ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<ReminderWorker>(1, TimeUnit.DAYS)
+                .setInitialDelay(Reminders.delayToMorning().toMinutes(), TimeUnit.MINUTES).build())
         wm.enqueueUniquePeriodicWork("improve", ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<ImproveWorker>(6, TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build())
@@ -114,7 +118,7 @@ object Jobs {
         for (e in app.db.expenses().awaitingImprove()) {
             val wav = e.clipPath?.let { File(it) }?.takeIf { it.exists() } ?: continue
             val p = runCatching { client.parseVoice(wav, ctx.copy(now = Time.dateTime(e.timestamp))) }.getOrNull() ?: return
-            val ai = app.fromAi(p, cats, accs, Time.dateTime(e.timestamp))
+            val ai = app.withPayeeMemory(app.fromAi(p, cats, accs, Time.dateTime(e.timestamp)), p.transcript.orEmpty(), cats)
             val differs = (ai.amountPaise != null && ai.amountPaise != e.amountPaise) ||
                 (ai.categoryId != null && ai.categoryId != e.categoryId) ||
                 (Time.millis(ai.dateTime) / 60000 != e.timestamp / 60000 && (p.date != null || p.time != null))

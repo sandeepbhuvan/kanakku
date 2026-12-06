@@ -52,6 +52,10 @@ data class AppSettings(
     val creditLimitTotal: Long? = null,
     /** The account an entry gets when you don't say how you paid; null = none. */
     val defaultAccountId: Long? = null,
+    /** Card bills you marked paid, as "accountId:dueEpochDay". */
+    val paidBills: Set<String> = emptySet(),
+    /** Budget alerts already sent, as "categoryId|all:yyyyMM:80|100". */
+    val budgetAlerts: Set<String> = emptySet(),
     val keepSplitHistory: Boolean = false,
     val quickMode: QuickMode = QuickMode.FREQUENT,
     /** Always 3 slots; null = empty. */
@@ -85,6 +89,8 @@ class Settings(private val context: Context) {
         val splitHistory = booleanPreferencesKey("split_history")
         val defaultAccount = androidx.datastore.preferences.core.longPreferencesKey("default_account")
         val travelMerged = booleanPreferencesKey("travel_merged")
+        val paidBills = stringSetPreferencesKey("paid_bills")
+        val budgetAlerts = stringSetPreferencesKey("budget_alerts")
         val quickMode = stringPreferencesKey("quick_mode")
         val quickChips = stringPreferencesKey("quick_chips")
         val localEvery = stringPreferencesKey("backup_local_every")
@@ -116,6 +122,8 @@ class Settings(private val context: Context) {
         currency = this[K.currency] ?: "INR",
         creditLimitTotal = this[K.creditLimitTotal],
         defaultAccountId = this[K.defaultAccount],
+        paidBills = this[K.paidBills] ?: emptySet(),
+        budgetAlerts = this[K.budgetAlerts] ?: emptySet(),
         keepSplitHistory = this[K.splitHistory] ?: false,
         quickMode = this[K.quickMode]?.let { runCatching { QuickMode.valueOf(it) }.getOrNull() } ?: QuickMode.FREQUENT,
         quickChips = this[K.quickChips]?.let { runCatching { json.decodeFromString(chipsSer, it) }.getOrNull() }
@@ -150,6 +158,12 @@ class Settings(private val context: Context) {
     suspend fun setCreditLimitTotal(paise: Long?) = context.store.edit { if (paise == null) it.remove(K.creditLimitTotal) else it[K.creditLimitTotal] = paise }
     suspend fun setLanguages(codes: Set<String>) = context.store.edit { it[K.languages] = codes + "en" }
     suspend fun setDefaultAccount(id: Long?) = context.store.edit { if (id == null) it.remove(K.defaultAccount) else it[K.defaultAccount] = id }
+    /** Keeps only the last 24 marks, so the set doesn't grow forever. */
+    suspend fun markBillPaid(key: String, paid: Boolean) = context.store.edit {
+        val now = it[K.paidBills] ?: emptySet()
+        it[K.paidBills] = (if (paid) now + key else now - key).toList().takeLast(24).toSet()
+    }
+    suspend fun setBudgetAlerts(keys: Set<String>) = context.store.edit { it[K.budgetAlerts] = keys }
     suspend fun travelMerged(): Boolean = context.store.data.first()[K.travelMerged] ?: false
     suspend fun setTravelMerged() = context.store.edit { it[K.travelMerged] = true }
     suspend fun setKeepSplitHistory(v: Boolean) = context.store.edit { it[K.splitHistory] = v }

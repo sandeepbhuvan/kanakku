@@ -222,6 +222,15 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun save(d: Draft) { app.save(d) }
 
     /** Saves the split to Past splits, only when "Keep split history" is on. */
+    /** The split as a message for WhatsApp. */
+    fun shareText(): String {
+        val r = result
+        return ShareText.split(
+            merchant.ifBlank { items.firstOrNull()?.name ?: "Split ${people.size} ways" }, java.time.LocalDate.now(),
+            items.toList(), extras.toList(), r.computedTotal, r.perPerson,
+        )
+    }
+
     suspend fun saveHistory() {
         if (!app.settings.current().keepSplitHistory) return
         val r = result

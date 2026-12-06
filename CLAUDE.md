@@ -65,12 +65,20 @@ There is no DI framework and almost no ViewModels. `SplitViewModel` is the excep
 - An amount in another currency is converted when it's entered, and the original goes into the note ("$20 at ₹93.08").
 - Timestamps are epoch millis in the phone's time zone (`util/Time` inside `Money.kt`).
 
+**Payee memory** (`data/PayeeMemory.kt`). Nothing is trained. A `PayeeRule` saved on the Payees screen wins over Gemini's category unless the user names a category out loud. Without a rule, the category or account learned from past entries (at least 2 entries and 60% of them) fills in. The top payees also go into Gemini's system instruction. `AppContainer.withPayeeMemory` applies this to voice and typed drafts before the default account.
+
+**Reminders** (`work/Reminders.kt`). A daily worker runs at about 9 am and sends:
+- card bill reminders from 3 days before the due date, until "Mark as paid" (the `paid_bills` setting)
+- a nudge about who still owes you from past splits
+
+`Alerts.checkBudgets` runs after saves and sends each 80% and 100% budget alert once a month (`budget_alerts`).
+
 **Credit cards and EMIs.**
 - Bill cycles are worked out on the fly in `util/CardCycle.kt` and never stored. A purchase made after the statement day goes on the next bill, and a bill is named after the month it's due in.
 - EMIs are `RecurringRule`s with `isEmi = true` and a `remaining` count. `Jobs.runRecurring` adds them and deduplicates by key.
 
 **Database.**
-- Room `KanakkuDb` is at version 4 and only uses `AutoMigration`s. Schemas are exported to `app/schemas/`; commit the new JSON whenever an entity changes.
+- Room `KanakkuDb` is at version 5 and only uses `AutoMigration`s. Schemas are exported to `app/schemas/`; commit the new JSON whenever an entity changes.
 - Backups (`data/Backup.kt`) are versioned JSON (`BackupFile.version`). New fields must have defaults so older backups still restore. Restore only applies settings fields when `version` is new enough.
 
 **UI.**

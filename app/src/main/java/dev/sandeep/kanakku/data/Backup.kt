@@ -11,7 +11,7 @@ import kotlinx.serialization.json.Json
 @Serializable
 data class BackupFile(
     val app: String = "kanakku",
-    val version: Int = 5,
+    val version: Int = 6,
     val createdAt: String,
     val categories: List<Category>,
     val accounts: List<Account>,
@@ -28,6 +28,8 @@ data class BackupFile(
     val creditLimitTotal: Long? = null,
     // Version 5.
     val defaultAccountId: Long? = null,
+    // Version 6.
+    val payeeRules: List<PayeeRule> = emptyList(),
 )
 
 object Backup {
@@ -52,6 +54,7 @@ object Backup {
             splits = db.splits().all(),
             creditLimitTotal = creditLimitTotal,
             defaultAccountId = defaultAccountId,
+            payeeRules = db.payees().all(),
         )
 
     fun encode(f: BackupFile): ByteArray = json.encodeToString(BackupFile.serializer(), f).toByteArray()
@@ -97,5 +100,6 @@ object Backup {
         db.people().insertGroups(f.groups)
         db.people().insertMembers(f.groupMembers)
         db.splits().deleteAll(); db.splits().insertAll(f.splits)
+        db.payees().deleteAll(); db.payees().insertAll(f.payeeRules)
     }
 }

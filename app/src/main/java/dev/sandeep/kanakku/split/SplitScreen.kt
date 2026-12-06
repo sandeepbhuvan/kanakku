@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -305,7 +306,12 @@ fun SplitScreen(vm: SplitViewModel, padding: PaddingValues, onOpen: (String) -> 
                 }
             }
             item {
-                Button(onClick = { finish() }, Modifier.fillMaxWidth()) { Text("Done") }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    androidx.compose.material3.OutlinedButton(onClick = { ShareText.send(ctx, vm.shareText()) }, Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Text("  Share")
+                    }
+                    Button(onClick = { finish() }, Modifier.weight(1f)) { Text("Done") }
+                }
             }
         }
     }

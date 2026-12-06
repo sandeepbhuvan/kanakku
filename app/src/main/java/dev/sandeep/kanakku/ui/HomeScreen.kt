@@ -75,6 +75,13 @@ fun HomeScreen(
         .mapValues { (_, v) -> v.sumOf { it.totalPaise } }
         .entries.sortedByDescending { it.value }
     val overall = budgets.firstOrNull { it.categoryId == null }
+    val today = LocalDate.now()
+    val isNow = month == YearMonth.from(today)
+    // Last month, for "by this day" comparisons; only for the current month.
+    val (lastFrom, lastTo) = remember(month) { dev.sandeep.kanakku.util.Time.monthRange(month.minusMonths(1)) }
+    val lastMonth by remember(month) { app.db.expenses().between(lastFrom, lastTo) }.collectAsState(emptyList())
+    val compare = if (isNow) dev.sandeep.kanakku.util.Compare.of(entries, lastMonth, month, today.dayOfMonth) else null
+    val daily = if (isNow) dev.sandeep.kanakku.util.DailyBudget.of(today, overall?.amountPaise, entries) else null
 
     LazyColumn(
         Modifier.fillMaxSize().background(K.background),
@@ -111,24 +118,50 @@ fun HomeScreen(
         }
         if (overall != null) item {
             val left = overall.amountPaise - spent
-            val today = LocalDate.now()
-            val daysLeft = if (month == YearMonth.from(today)) month.lengthOfMonth() - today.dayOfMonth + 1 else null
+            val daysLeft = if (isNow) month.lengthOfMonth() - today.dayOfMonth + 1 else null
             Column(Modifier.padding(top = 14.dp)) {
                 BudgetBar(spent, overall.amountPaise)
                 Text(
                     buildString {
                         append(if (left >= 0) "${Money.format(left)} left of ${Money.format(overall.amountPaise)}" else "${Money.format(-left)} over your ${Money.format(overall.amountPaise)} budget")
-                        if (daysLeft != null) append(" · $daysLeft ${if (daysLeft == 1) "day" else "days"} to go")
+                        val perDay = daily?.perDay
+                        if (daysLeft != null && perDay != null && left > 0)
+                            append(" · ${Money.format(perDay)} a day for $daysLeft ${if (daysLeft == 1) "day" else "days"}")
+                        else if (daysLeft != null) append(" · $daysLeft ${if (daysLeft == 1) "day" else "days"} to go")
                     },
                     style = MaterialTheme.typography.bodySmall, color = if (left >= 0) K.inkMuted else K.negative,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
         }
+        if (overall == null && daily != null && spent > 0) item {
+            Text("Avg ${Money.format(daily.average)} a day this month", style = MaterialTheme.typography.bodySmall, color = K.inkMuted,
+                modifier = Modifier.padding(top = 6.dp))
+        }
         item {
             Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                 Stat("Received", Money.format(received), K.ink)
                 Stat("Net", Money.format(net, sign = net > 0), if (net >= 0) K.positive else K.negative)
+            }
+        }
+        compare?.let { c ->
+            val lastName = month.minusMonths(1).format(java.time.format.DateTimeFormatter.ofPattern("MMMM"))
+            item {
+                Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        when {
+                            c.diff == 0L -> "Same as by this day in $lastName"
+                            c.diff < 0 -> "${Money.format(-c.diff)} less than by this day in $lastName"
+                            else -> "${Money.format(c.diff)} more than by this day in $lastName"
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = if (c.diff > 0) K.negative else K.inkMuted,
+                    )
+                    c.mover?.let { m ->
+                        val name = categories.firstOrNull { it.id == m.categoryId }?.name ?: "Uncategorised"
+                        Text("$name is ${if (m.percent > 0) "up" else "down"} ${kotlin.math.abs(m.percent)}% on $lastName",
+                            style = MaterialTheme.typography.bodySmall, color = K.inkMuted)
+                    }
+                }
             }
         }
 

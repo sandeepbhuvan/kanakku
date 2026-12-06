@@ -51,7 +51,8 @@ object SplitHistory {
 /** Past splits, kept only while "Keep split history" is on. Tick people off as they settle. */
 @Composable
 fun SplitHistoryScreen(onBack: () -> Unit) {
-    val app = LocalContext.current.app
+    val ctx = LocalContext.current
+    val app = ctx.app
     val scope = rememberCoroutineScope()
     val records by remember { app.db.splits().observeAll() }.collectAsState(emptyList())
 
@@ -89,6 +90,9 @@ fun SplitHistoryScreen(onBack: () -> Unit) {
                                     textDecoration = if (s.settled) TextDecoration.LineThrough else null)
                             }
                             Text(Money.format(s.paise), style = MaterialTheme.typography.bodyMedium, color = if (s.settled) K.inkMuted else K.ink)
+                            if (s.name != ME && !s.settled && s.paise > 0) androidx.compose.material3.TextButton(onClick = {
+                                ShareText.send(ctx, ShareText.reminder(s.name, r.title, Time.dateTime(r.timestamp).toLocalDate(), s.paise))
+                            }) { Text("Remind") }
                         }
                     }
                 }

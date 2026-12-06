@@ -137,10 +137,17 @@ class TodayWidget : GlanceAppWidget() {
         val (from, to) = Time.dayRange(LocalDate.now())
         val dao = context.app.db.expenses()
         val first = dao.betweenOnce(from, to)
+        // The daily budget needs the month so far and the monthly budget.
+        val (mFrom, _) = Time.monthRange(java.time.YearMonth.now())
+        val before = dao.betweenOnce(mFrom, from).filter { it.type == TxType.DEBIT }.sumOf { it.amountPaise }
+        val budget = context.app.db.budgets().all().firstOrNull { it.categoryId == null }?.amountPaise
         provideContent {
             // Watching the database keeps the widget current while Glance keeps it running.
             val today by remember { dao.between(from, to) }.collectAsState(first)
             val spent = today.filter { it.type == TxType.DEBIT }.sumOf { it.amountPaise }
+            val daily = dev.sandeep.kanakku.util.DailyBudget.of(LocalDate.now(), budget, before, spent)
+            val dailyText = daily.todayLeft?.let { if (it >= 0) "${money(it, false)} left today" else "${money(-it, false)} over today" }
+                ?: if (before + spent > 0) "Avg ${money(daily.average, false)} a day" else null
             val (p, hidden) = state()
             Row(GlanceModifier.fillMaxSize().cornerRadius(28.dp).background(p.bg).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -149,6 +156,7 @@ class TodayWidget : GlanceAppWidget() {
                         Text("Today", style = TextStyle(color = p.muted, fontSize = 12.sp))
                     }
                     Text(money(spent, hidden), style = TextStyle(color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                    if (dailyText != null && !hidden) Text(dailyText, style = TextStyle(color = p.muted, fontSize = 11.sp), maxLines = 1)
                 }
                 Eye(p, hidden)
                 AddDisc(context, p, 40)
@@ -392,6 +400,7 @@ class QuickAdd : ActionCallback {
             timestamp = System.currentTimeMillis(), source = Source.MANUAL,
         ))
         Handler(Looper.getMainLooper()).post { Toast.makeText(context, "Saved $name ${Money.format(paise)}", Toast.LENGTH_SHORT).show() }
+        dev.sandeep.kanakku.work.Alerts.checkSoon(context.app)
         Widgets.updateAllNow(context)
     }
 }

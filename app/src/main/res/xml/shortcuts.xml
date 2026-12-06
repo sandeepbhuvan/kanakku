@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="say"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_mic"
+        android:shortcutShortLabel="@string/shortcut_say"
+        android:shortcutLongLabel="@string/shortcut_say">
+        <intent
+            android:action="dev.sandeep.kanakku.action.SAY"
+            android:targetPackage="dev.sandeep.kanakku"
+            android:targetClass="dev.sandeep.kanakku.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="type"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_type"
+        android:shortcutLongLabel="@string/shortcut_type">
+        <intent
+            android:action="dev.sandeep.kanakku.action.TYPE"
+            android:targetPackage="dev.sandeep.kanakku"
+            android:targetClass="dev.sandeep.kanakku.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="split"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_split"
+        android:shortcutShortLabel="@string/shortcut_split"
+        android:shortcutLongLabel="@string/shortcut_split">
+        <intent
+            android:action="dev.sandeep.kanakku.action.SPLIT"
+            android:targetPackage="dev.sandeep.kanakku"
+            android:targetClass="dev.sandeep.kanakku.MainActivity" />
+    </shortcut>
+</shortcuts>

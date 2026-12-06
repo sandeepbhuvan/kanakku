@@ -83,6 +83,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // "Say an expense" from the app icon: open the voice sheet on its own, without the app behind it.
+        if (savedInstanceState == null && intent?.action == ACTION_SAY) {
+            startActivity(Intent(this, VoiceCaptureActivity::class.java))
+            if (isTaskRoot) { finish(); return }
+        }
         enableEdgeToEdge()
         incoming.value = intent
         app.scope.launch { app.catchUp() }
@@ -97,12 +102,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == ACTION_SAY) { startActivity(Intent(this, VoiceCaptureActivity::class.java)); return }
         incoming.value = intent
     }
 
     companion object {
         const val EXTRA_EXPENSE_ID = "expense_id"
         const val EXTRA_ADD = "add"
+        /** Which tab to open: "split" or "more". */
+        const val EXTRA_ROUTE = "route"
+        const val ACTION_SAY = "dev.sandeep.kanakku.action.SAY"
+        const val ACTION_TYPE = "dev.sandeep.kanakku.action.TYPE"
+        const val ACTION_SPLIT = "dev.sandeep.kanakku.action.SPLIT"
     }
 }
 
@@ -128,6 +139,9 @@ private fun AppRoot(settings: AppSettings, incoming: MutableStateFlow<Intent?>) 
     // Lives as long as the app is open: swiping between tabs keeps a split in progress; nothing is stored.
     val split: dev.sandeep.kanakku.split.SplitViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
 
+    // The tabs live in one swipeable pager; other screens stack on top through the NavHost.
+    val pager = rememberPagerState { Tab.entries.size }
+
     LaunchedEffect(pending) {
         val i = pending ?: return@LaunchedEffect
         incoming.value = null
@@ -136,13 +150,13 @@ private fun AppRoot(settings: AppSettings, incoming: MutableStateFlow<Intent?>) 
                 sharedText = i.getStringExtra(Intent.EXTRA_TEXT)
                 nav.navigate("sms")
             }
-            i.getBooleanExtra(MainActivity.EXTRA_ADD, false) -> nav.navigate("edit/0")
+            i.getBooleanExtra(MainActivity.EXTRA_ADD, false) || i.action == MainActivity.ACTION_TYPE -> nav.navigate("edit/0")
+            i.action == MainActivity.ACTION_SPLIT -> { nav.popBackStack("tabs", false); pager.scrollToPage(Tab.SPLIT.ordinal) }
+            i.getStringExtra(MainActivity.EXTRA_ROUTE) != null -> nav.navigate(i.getStringExtra(MainActivity.EXTRA_ROUTE)!!)
             i.getLongExtra(MainActivity.EXTRA_EXPENSE_ID, 0L) != 0L -> nav.navigate("edit/${i.getLongExtra(MainActivity.EXTRA_EXPENSE_ID, 0L)}")
         }
     }
 
-    // The tabs live in one swipeable pager; other screens stack on top through the NavHost.
-    val pager = rememberPagerState { Tab.entries.size }
     val scope = rememberCoroutineScope()
     fun goTo(t: Tab) = scope.launch { pager.animateScrollToPage(t.ordinal) }
     // Deletes right away with an Undo bar. Runs in this scope so leaving the screen doesn't cancel the Undo.
@@ -219,6 +233,7 @@ private fun AppRoot(settings: AppSettings, incoming: MutableStateFlow<Intent?>) 
                 dev.sandeep.kanakku.ui.CardScreen(e.arguments?.getString("id")?.toLongOrNull() ?: 0L, onBack = { nav.popBackStack() }, onOpen = { nav.navigate(it) })
             }
             composable("categories") { CategoriesScreen { nav.popBackStack() } }
+            composable("payees") { dev.sandeep.kanakku.ui.PayeesScreen { nav.popBackStack() } }
             composable("budgets") { BudgetsScreen { nav.popBackStack() } }
             composable("people") { dev.sandeep.kanakku.split.PeopleScreen { nav.popBackStack() } }
             composable("splits") { dev.sandeep.kanakku.split.SplitHistoryScreen { nav.popBackStack() } }
