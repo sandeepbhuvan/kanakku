@@ -30,6 +30,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -104,6 +106,14 @@ fun AccountsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     var editTotal by remember { mutableStateOf(false) }
     val cards = accounts.filter { it.isCard }
     val others = accounts.filter { !it.isCard }
+    // This month's money in and out per account (null = no account).
+    val thisMonth = java.time.YearMonth.now()
+    val flows = remember(recent) {
+        recent.filter { java.time.YearMonth.from(dev.sandeep.kanakku.util.Time.dateTime(it.timestamp)) == thisMonth }
+            .groupBy { it.accountId }
+            .mapValues { (_, v) -> AccountFlow(v.filter { it.type == TxType.DEBIT }.sumOf { it.amountPaise }, v.filter { it.type == TxType.CREDIT }.sumOf { it.amountPaise }) }
+    }
+    val monthName = thisMonth.format(java.time.format.DateTimeFormatter.ofPattern("MMMM"))
 
     Scaffold(containerColor = K.background, topBar = { KTopBar("Accounts and cards", onBack = onBack) },
         floatingActionButton = { Button(onClick = { editing = Account(mode = AccountMode.SAVINGS_UPI) }) { Text("Add account") } }) { pad ->
@@ -133,7 +143,7 @@ fun AccountsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                         val amt = recent.filter { it.accountId == c.id && b.contains(dev.sandeep.kanakku.util.Time.dateTime(it.timestamp).toLocalDate()) }.billTotal()
                         "${b.name} so far ${Money.format(amt)} · due ${b.due.format(DAY)}"
                     } ?: "Add the statement day to see bills"
-                    AccountRow(c.displayName(), subtitle) { onOpen("card/${c.id}") }
+                    AccountRow(c.displayName(), subtitle, flows[c.id], showLine = false) { onOpen("card/${c.id}") }
                 }
             }
             item { Heading("Default account") }
@@ -161,7 +171,22 @@ fun AccountsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             }
             item { Heading(if (cards.isEmpty()) "Accounts" else "Other accounts") }
             items(others, key = { it.id }) { a ->
-                AccountRow(a.displayName(), listOfNotNull(a.bankName, a.mode.label).joinToString(" · ")) { editing = a }
+                AccountRow(a.displayName(), listOfNotNull(a.bankName, a.mode.label).joinToString(" · "), flows[a.id]) { editing = a }
+            }
+            flows[null]?.let { f ->
+                item {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("No account", style = MaterialTheme.typography.bodyLarge, color = K.inkMuted)
+                            Text(f.line(), style = MaterialTheme.typography.bodySmall, color = K.inkMuted)
+                        }
+                        Text(Money.format(f.net, sign = f.net > 0), style = Amount.row, color = if (f.net >= 0) K.positive else K.negative)
+                    }
+                }
+            }
+            item {
+                Text("Amounts are $monthName so far: received − spent. Card spends count as spent in the month you buy.",
+                    style = MaterialTheme.typography.bodySmall, color = K.inkMuted, modifier = Modifier.padding(top = 12.dp))
             }
         }
     }
@@ -186,7 +211,7 @@ private fun Heading(text: String) {
 }
 
 @Composable
-private fun AccountRow(title: String, subtitle: String, onClick: () -> Unit) {
+private fun AccountRow(title: String, subtitle: String, flow: AccountFlow? = null, showLine: Boolean = true, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -194,9 +219,20 @@ private fun AccountRow(title: String, subtitle: String, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = K.inkMuted)
+            if (showLine) flow?.let { Text(it.line(), style = MaterialTheme.typography.bodySmall, color = K.inkMuted) }
         }
+        flow?.let { Text(Money.format(it.net, sign = it.net > 0), style = Amount.row, color = if (it.net >= 0) K.positive else K.negative) }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = K.inkMuted)
     }
+}
+
+/** One account's month: what went out and what came in. */
+private data class AccountFlow(val spent: Long, val received: Long) {
+    val net: Long get() = received - spent
+    fun line(): String = listOfNotNull(
+        if (spent > 0) "Spent ${Money.format(spent)}" else null,
+        if (received > 0) "received ${Money.format(received)}" else null,
+    ).joinToString(" · ").replaceFirstChar { it.uppercase() }
 }
 
 @Composable
@@ -234,6 +270,8 @@ fun CardScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val card = accounts.firstOrNull { it.id == id }
     var edit by remember { mutableStateOf(false) }
     var emi by remember { mutableStateOf<RecurringRule?>(null) }
+    // The past bill opened to show its entries.
+    var shown by remember { mutableStateOf<LocalDate?>(null) }
 
     Scaffold(containerColor = K.background, topBar = {
         KTopBar(card?.displayName() ?: "Card", onBack = onBack) {
@@ -300,7 +338,10 @@ fun CardScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit) {
                         days == 1L -> "Due tomorrow"
                         days == 0L -> "Due today"
                         else -> "Was due ${last.due.format(DAY)}"
-                    }, highlight = !paid && days in 0..5)
+                    }, highlight = !paid && days in 0..5, open = shown == last.statement) {
+                        shown = if (shown == last.statement) null else last.statement
+                    }
+                    if (shown == last.statement) BillEntries(inBill(last), categories, accounts) { onOpen("edit/$it") }
                     if (lastTotal > 0) TextButton(onClick = {
                         scope.launch {
                             app.settings.markBillPaid(paidKey, !paid)
@@ -347,7 +388,10 @@ fun CardScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit) {
                 if (bills.size > 2) {
                     item { Heading("Earlier bills") }
                     items(bills.drop(2), key = { "bill${it.statement}" }) { b ->
-                        BillRow(b, inBill(b).billTotal(), "Statement ${b.statement.format(DAY)} · due ${b.due.format(DAY)}")
+                        BillRow(b, inBill(b).billTotal(), "Statement ${b.statement.format(DAY)} · due ${b.due.format(DAY)}", open = shown == b.statement) {
+                            shown = if (shown == b.statement) null else b.statement
+                        }
+                        if (shown == b.statement) BillEntries(inBill(b), categories, accounts) { onOpen("edit/$it") }
                     }
                 }
             }
@@ -373,14 +417,29 @@ fun CardScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun BillRow(b: Bill, total: Long, subtitle: String, highlight: Boolean = false) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun BillRow(b: Bill, total: Long, subtitle: String, highlight: Boolean = false, open: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.weight(1f)) {
             Text(b.name, style = MaterialTheme.typography.bodyLarge)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = if (highlight) K.peachStrong else K.inkMuted)
         }
         Text(Money.format(total), style = Amount.row)
+        Icon(
+            if (open) androidx.compose.material.icons.Icons.Rounded.ExpandLess else androidx.compose.material.icons.Icons.Rounded.ExpandMore,
+            if (open) "Hide entries" else "Show entries", tint = K.inkMuted, modifier = Modifier.padding(start = 4.dp),
+        )
     }
+}
+
+/** A bill's entries, shown under its row. */
+@Composable
+private fun BillEntries(entries: List<Expense>, categories: List<Category>, accounts: List<Account>, onEdit: (Long) -> Unit) {
+    if (entries.isEmpty()) Text("Nothing on this bill.", style = MaterialTheme.typography.bodySmall, color = K.inkMuted,
+        modifier = Modifier.padding(bottom = 8.dp))
+    entries.forEach { e -> ExpenseRow(e, categories, accounts, showDate = true, modifier = Modifier.clickable { onEdit(e.id) }) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

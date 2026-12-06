@@ -79,3 +79,7 @@ KANAKKU_KEY_PASSWORD=...
 | `work/` | Recurring entries, clip cleanup, "improve later" |
 | `ui/` | Compose screens; colours come from the Kanakku design system |
 | `widget/` | Glance home-screen widgets |
+
+## Licence
+
+All rights reserved. The source is public to read, but it may not be copied, modified or redistributed without permission. You may install the released APK for personal use. See [LICENSE](LICENSE).

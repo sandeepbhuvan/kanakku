@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -200,7 +201,11 @@ fun ExpensesScreen(
 
     }
 
-    if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false }, containerColor = K.surface) {
+    // Fully open, so dragging inside scrolls the chips instead of pulling the sheet down.
+    if (sheet) ModalBottomSheet(
+        onDismissRequest = { sheet = false }, containerColor = K.surface,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
         FilterSheet(
             byCategory, { byCategory = it }, typeFilter, { typeFilter = it }, accountFilter, { accountFilter = it }, accounts,
             categoryFilter, onCategoryFilter, categories,
@@ -231,7 +236,7 @@ private fun FilterSheet(
     category: Long?, onCategory: (Long?) -> Unit, categories: List<Category>,
     onClear: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Filters", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             TextButton(onClick = onClear) { Text("Clear all") }
