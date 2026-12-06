@@ -1,0 +1,29 @@
+<!-- @dsCard height=288 -->
+<style>
+  body{margin:0;background:var(--background)}
+  .wrap{position:relative;width:960px;height:288px;overflow:hidden;background:var(--background)}
+  svg{position:absolute;left:480px;top:0}
+  .mint{fill:var(--mint)} .lav{fill:var(--lavender)} .peach{fill:var(--peach)} .butter{fill:var(--butter)} .deep{fill:var(--mint-strong)}
+  .coin{fill:var(--butter-strong)} .ring{fill:none;stroke:var(--butter-strong);stroke-width:3}
+  .t{position:absolute;left:40px;bottom:40px;max-width:440px}
+  h1{margin:0;font:700 100px/.92 "Manrope",system-ui,sans-serif;color:var(--ink);letter-spacing:-2px}
+  p{margin:12px 0 0;font:400 14px/20px "Inter",system-ui,sans-serif;color:var(--ink-muted)}
+</style>
+<div class="wrap">
+<svg width="480" height="288" viewBox="0 0 480 288">
+<!-- blocks: mint slab 200x352 (radius-lg), lavender 264x128, peach 160x144, butter 88x144, mint-strong disc r56 -->
+<!-- arrangement: one tall slab with satellites, bleeding off the top, bottom and right edges -->
+<!-- pattern: discs as rupee coins; the README says soft, rounded, coins and pebbles -->
+<!-- scales: gaps space-4 (16px), corners radius-md (20px) and radius-lg (32px) -->
+<rect class="mint" x="16" y="-32" width="200" height="352" rx="32"/>
+<rect class="lav" x="232" y="16" width="264" height="128" rx="32"/>
+<rect class="peach" x="232" y="160" width="160" height="144" rx="32"/>
+<rect class="butter" x="408" y="160" width="88" height="144" rx="20"/>
+<circle class="deep" cx="116" cy="144" r="56"/>
+<circle class="butter" cx="116" cy="144" r="20"/>
+<circle class="butter" cx="300" cy="80" r="32"/><circle class="ring" cx="300" cy="80" r="20"/>
+<circle class="butter" cx="372" cy="80" r="32"/><circle class="ring" cx="372" cy="80" r="20"/>
+<circle class="mint" cx="312" cy="232" r="32"/>
+</svg>
+<div class="t"><h1>Kanakku</h1><p>Say what you spent. It lands on the right day.</p></div>
+</div>

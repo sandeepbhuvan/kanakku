@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New EMI</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Manrope:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#9FD8BF;text-decoration:none}a:hover{color:#CFE8DC}
+.num{font-family:Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #0A0D0C; color: #E7EEEA; font-family: Inter, system-ui, sans-serif; display: flex; align-items: center; justify-content: center">
+  <div role="dialog" aria-label="New EMI" style="width: 340px; background: #1B201E; border-radius: 28px; padding: 24px 22px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
+    <div style="font-size: 22px; font-weight: 600">New EMI</div>
+    <div style="font-size: 13px; color: #A2B1A9; margin-top: -6px">On HDFC Credit card ··4421</div>
+    <label style="display: flex; flex-direction: column; gap: 2px; border: 1px solid #34403A; border-radius: 10px; padding: 7px 12px"><span style="font-size: 12px; color: #A2B1A9">What it's for</span><input value="Phone" style="all: unset; font-size: 15px"></label>
+    <div style="display: flex; gap: 8px">
+      <label style="flex: 1.3; display: flex; flex-direction: column; gap: 2px; border: 1px solid #34403A; border-radius: 10px; padding: 7px 12px"><span style="font-size: 12px; color: #A2B1A9">Each month</span><span style="display: flex; gap: 6px"><span style="color: #A2B1A9">₹</span><input class="num" value="5,000" style="all: unset; font-size: 15px; width: 100%"></span></label>
+      <label style="flex: 1; display: flex; flex-direction: column; gap: 2px; border: 1px solid #34403A; border-radius: 10px; padding: 7px 12px"><span style="font-size: 12px; color: #A2B1A9">Left</span><input class="num" value="8" style="all: unset; font-size: 15px; width: 100%"></label>
+    </div>
+    <div style="font-size: 12px; line-height: 16px; color: #A2B1A9; margin-top: -4px">Only instalments not yet charged. Ones you already paid aren't added again.</div>
+    <button style="all: unset; background: #242A27; border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; cursor: pointer"><span style="font-size: 12px; color: #A2B1A9">Next instalment</span><span style="font-size: 15px">Fri, 2 Jan 2027</span></button>
+    <button style="all: unset; background: #242A27; border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; cursor: pointer"><span style="font-size: 12px; color: #A2B1A9">Category</span><span style="font-size: 15px">Bills &amp; Utilities</span></button>
+    <div style="background: #3A3356; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px">
+      <div style="font-size: 14px; font-weight: 600; color: #C9BCF0">Ends with the August 2027 bill</div>
+      <div style="font-size: 12px; line-height: 16px; color: #E7EEEA">₹5,000 is added as an expense on the 2nd of each month, so it lands on that month's card bill. ₹40,000 still to pay.</div>
+    </div>
+    <div style="display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px">
+      <a href="Card.dc.html" style="height: 40px; padding: 0 12px; font-size: 14px; font-weight: 600; display: flex; align-items: center">Cancel</a>
+      <a href="Card.dc.html" style="height: 40px; padding: 0 12px; font-size: 14px; font-weight: 600; display: flex; align-items: center">Save</a>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

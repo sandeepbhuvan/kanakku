@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Languages you speak</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Noto+Sans+Malayalam:wght@500&amp;family=Noto+Sans+Devanagari:wght@500&amp;family=Noto+Sans+Tamil:wght@500&amp;family=Noto+Sans+Telugu:wght@500&amp;family=Noto+Sans+Kannada:wght@500&amp;family=Noto+Sans+Bengali:wght@500&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#9FD8BF;text-decoration:none}a:hover{color:#CFE8DC}
+.ind{font-family:"Noto Sans Malayalam","Noto Sans Devanagari","Noto Sans Tamil","Noto Sans Telugu","Noto Sans Kannada","Noto Sans Bengali",Inter,sans-serif}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #121614; color: #E7EEEA; font-family: Inter, system-ui, sans-serif">
+  <div style="height: 64px; display: flex; align-items: center; gap: 4px; padding: 0 8px">
+    <a href="More.dc.html" aria-label="Back" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#E7EEEA" stroke-width="2" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></a>
+    <div style="font-size: 20px; font-weight: 600">Languages you speak</div>
+  </div>
+  <div style="padding: 0 20px; display: flex; flex-direction: column">
+    <div style="font-size: 14px; line-height: 20px; color: #A2B1A9">Speak the way you usually do, mixing languages. Kanakku listens for the ones you pick.</div>
+    <div style="margin-top: 18px; display: flex; flex-direction: column">
+      <div style="min-height: 56px; display: flex; align-items: center; gap: 14px"><span style="flex-grow: 1"><span style="display: block; font-size: 16px">English</span></span><span style="font-size: 12px; color: #A2B1A9">Always on</span></div>
+      <label style="min-height: 56px; display: flex; align-items: center; gap: 14px"><span style="flex-grow: 1"><span class="ind" style="display: block; font-size: 16px">മലയാളം</span><span style="display: block; font-size: 12px; color: #A2B1A9">Malayalam</span></span><input type="checkbox" checked style="width: 22px; height: 22px; accent-color: #9FD8BF"></label>
+    </div>
+    <div style="margin-top: 14px; font-size: 13px; font-weight: 600; color: #A2B1A9">More Indian languages</div>
+    <div style="display: flex; flex-direction: column">
+      <label style="min-height: 56px; display: flex; align-items: center; gap: 14px"><span style="flex-grow: 1"><span class="ind" style="display: block; font-size: 16px">हिन्दी</span><span style="display: block; font-size: 12px; color: #A2B1A9">Hindi</span></span><input type="checkbox" checked style="width: 22px; height: 22px; accent-color: #9FD8BF"></label>
+      <label style="min-height: 56px; display: flex; align-items: center; gap: 14px"><span style="flex-grow: 1"><span class="ind" style="display: block; font-size: 16px">தமிழ்</span><span style="display: block; font-size: 12px; color: #A2B1A9">Tamil</span></span><input type="checkbox" style="width: 22px; height: 22px; accent-color: #9FD8BF"></label>
+      <label style="min-height: 56px; display: flex; align-items: center; gap: 14px"><span style="flex-grow: 1"><span class="ind" style="display: block; font-size: 16px">తెలుగు</span><span style="display: block; font-size: 12px; color: #A2B1A9">Telugu</span></span><input type="checkbox" style="width: 22px; height: 22px; accent-color: #9FD8BF"></label>
+      <label style="min-height: 56px; display: flex; align-items: center; gap: 14px"><span style="flex-grow: 1"><span class="ind" style="display: block; font-size: 16px">ಕನ್ನಡ</span><span style="display: block; font-size: 12px; color: #A2B1A9">Kannada</span></span><input type="checkbox" style="width: 22px; height: 22px; accent-color: #9FD8BF"></label>
+      <label style="min-height: 56px; display: flex; align-items: center; gap: 14px"><span style="flex-grow: 1"><span class="ind" style="display: block; font-size: 16px">বাংলা</span><span style="display: block; font-size: 12px; color: #A2B1A9">Bengali</span></span><input type="checkbox" style="width: 22px; height: 22px; accent-color: #9FD8BF"></label>
+      <label style="min-height: 56px; display: flex; align-items: center; gap: 14px"><span style="flex-grow: 1"><span class="ind" style="display: block; font-size: 16px">मराठी</span><span style="display: block; font-size: 12px; color: #A2B1A9">Marathi</span></span><input type="checkbox" style="width: 22px; height: 22px; accent-color: #9FD8BF"></label>
+      <div style="font-size: 12px; color: #A2B1A9; padding: 8px 0">Gujarati, Odia, Punjabi, Assamese and Urdu below</div>
+    </div>
+  </div>
+  <div style="position: absolute; left: 20px; right: 20px; bottom: 20px">
+    <a href="More.dc.html" style="height: 52px; border-radius: 26px; background: #9FD8BF; color: #0E2A20; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600">Save</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Card details</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Manrope:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#9FD8BF;text-decoration:none}a:hover{color:#CFE8DC}
+.num{font-family:Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #0A0D0C; color: #E7EEEA; font-family: Inter, system-ui, sans-serif; display: flex; align-items: center; justify-content: center">
+  <div role="dialog" aria-label="Card details" style="width: 340px; background: #1B201E; border-radius: 28px; padding: 24px 22px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
+    <div style="font-size: 22px; font-weight: 600">Account</div>
+    <div style="font-size: 13px; font-weight: 500; color: #A2B1A9">Type</div>
+    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: -4px">
+      <span style="height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid #34403A; font-size: 13px; display: flex; align-items: center">Savings / UPI</span>
+      <span style="height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid #34403A; font-size: 13px; display: flex; align-items: center">Debit card</span>
+      <span style="height: 32px; padding: 0 10px; border-radius: 8px; background: #2A4A3E; font-size: 13px; display: flex; align-items: center; gap: 4px">✓ Credit card</span>
+      <span style="height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid #34403A; font-size: 13px; display: flex; align-items: center">Cash</span>
+    </div>
+    <label style="display: flex; flex-direction: column; gap: 2px; border: 1px solid #34403A; border-radius: 10px; padding: 7px 12px"><span style="font-size: 12px; color: #A2B1A9">Bank</span><input value="HDFC Bank" style="all: unset; font-size: 15px"></label>
+    <div style="display: flex; gap: 8px">
+      <label style="flex: 1; display: flex; flex-direction: column; gap: 2px; border: 1px solid #34403A; border-radius: 10px; padding: 7px 12px"><span style="font-size: 12px; color: #A2B1A9">Nickname</span><input value="" placeholder="Optional" style="all: unset; font-size: 15px; width: 100%"></label>
+      <label style="width: 96px; display: flex; flex-direction: column; gap: 2px; border: 1px solid #34403A; border-radius: 10px; padding: 7px 12px"><span style="font-size: 12px; color: #A2B1A9">Last 4</span><input value="4421" style="all: unset; font-size: 15px; width: 100%"></label>
+    </div>
+    <div style="font-size: 13px; font-weight: 500; color: #A2B1A9; margin-top: 2px">Bill</div>
+    <div style="display: flex; gap: 8px; margin-top: -4px">
+      <label style="flex: 1; display: flex; flex-direction: column; gap: 2px; border: 1px solid #34403A; border-radius: 10px; padding: 7px 12px"><span style="font-size: 12px; color: #A2B1A9">Statement day</span><input value="2" style="all: unset; font-size: 15px; width: 100%"></label>
+      <label style="flex: 1; display: flex; flex-direction: column; gap: 2px; border: 1px solid #34403A; border-radius: 10px; padding: 7px 12px"><span style="font-size: 12px; color: #A2B1A9">Due day</span><input value="20" style="all: unset; font-size: 15px; width: 100%"></label>
+    </div>
+    <div style="font-size: 12px; line-height: 16px; color: #A2B1A9; margin-top: -4px">Days of the month, 1 to 31. What you spend after the statement day goes on the next bill.</div>
+    <label style="display: flex; flex-direction: column; gap: 2px; border: 2px solid #F2A3A3; border-radius: 10px; padding: 6px 11px"><span style="font-size: 12px; color: #F2A3A3">Card limit</span><span style="display: flex; gap: 6px"><span style="color: #A2B1A9">₹</span><input class="num" value="2,50,000" style="all: unset; font-size: 15px; flex-grow: 1"></span></label>
+    <div style="font-size: 12px; line-height: 16px; color: #F2A3A3; margin-top: -6px; padding-left: 12px">₹50,000 over your total credit limit of ₹3,00,000. Your other card uses ₹1,00,000.</div>
+    <div style="display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px">
+      <button style="all: unset; height: 40px; padding: 0 12px; font-size: 14px; font-weight: 600; color: #F2A3A3; cursor: pointer">Delete</button>
+      <div style="flex-grow: 1"></div>
+      <a href="Card.dc.html" style="height: 40px; padding: 0 12px; font-size: 14px; font-weight: 600; display: flex; align-items: center">Cancel</a>
+      <button disabled style="all: unset; height: 40px; padding: 0 12px; font-size: 14px; font-weight: 600; color: #5E6B65">Save</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

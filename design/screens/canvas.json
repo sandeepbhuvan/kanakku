@@ -1,0 +1,22 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-03T12:35:00Z"},"title":"Kanakku 1.0 screens","launch":{"view":"canvas"},"pages":[],
+"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":390,"h":844,"title":"Home","is_interactive":true,"radius":28},
+"Expenses.dc.html":{"x":470,"y":0,"w":390,"h":844,"title":"Expenses","is_interactive":true,"radius":28},
+"Categories.dc.html":{"x":940,"y":0,"w":390,"h":844,"title":"Categories and budgets","is_interactive":true,"radius":28},
+"VoiceConfirm.dc.html":{"x":1410,"y":0,"w":390,"h":844,"title":"Voice: check and save","is_interactive":true,"radius":28},
+"AddExpense.dc.html":{"x":0,"y":1290,"w":390,"h":844,"title":"Add expense: another currency, on a card","is_interactive":true,"radius":28},
+"Split.dc.html":{"x":470,"y":1290,"w":390,"h":844,"title":"Split","is_interactive":true,"radius":28},
+"More.dc.html":{"x":940,"y":1290,"w":390,"h":844,"title":"More","is_interactive":true,"radius":28},
+"Languages.dc.html":{"x":1410,"y":1290,"w":390,"h":844,"title":"Languages you speak","is_interactive":true,"radius":28},
+"Accounts.dc.html":{"x":0,"y":2580,"w":390,"h":844,"title":"Accounts and cards","is_interactive":true,"radius":28},
+"Card.dc.html":{"x":470,"y":2580,"w":390,"h":844,"title":"One card: bills, limit, EMIs","is_interactive":true,"radius":28},
+"CardEdit.dc.html":{"x":940,"y":2580,"w":390,"h":844,"title":"Card details: over the total limit","is_interactive":true,"radius":28},
+"Emi.dc.html":{"x":1410,"y":2580,"w":390,"h":844,"title":"New EMI","is_interactive":true,"radius":28}
+},
+"order":["Main.dc.html","Expenses.dc.html","Categories.dc.html","VoiceConfirm.dc.html","AddExpense.dc.html","Split.dc.html","More.dc.html","Languages.dc.html","Accounts.dc.html","Card.dc.html","CardEdit.dc.html","Emi.dc.html"],
+"notes":{
+"row1":{"x":0,"y":-300,"text":"Every day: home, entries, categories, voice","kind":"title1","maxW":1800},
+"row2":{"x":0,"y":990,"text":"Adding, splitting and settings","kind":"title1","maxW":1800},
+"row3":{"x":0,"y":2280,"text":"Credit cards, bills and EMIs","kind":"title1","maxW":1800}
+},
+"designSystems":[{"title":"Kanakku","namespace":"kanakku","artifact":"https://claude.ai/artifact/AJTYQUaMsRwvRgBHymavay","version":"1796295439-a117","copiedAt":"2026-12-03T12:35:00Z"}]}

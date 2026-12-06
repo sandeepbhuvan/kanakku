@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New expense in another currency</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Manrope:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#9FD8BF;text-decoration:none}a:hover{color:#CFE8DC}
+.num{font-family:Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #121614; color: #E7EEEA; font-family: Inter, system-ui, sans-serif">
+  <div style="height: 64px; display: flex; align-items: center; gap: 4px; padding: 0 8px">
+    <a href="Main.dc.html" aria-label="Close" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E7EEEA" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></a>
+    <div style="flex-grow: 1; font-size: 20px; font-weight: 600">New expense</div>
+    <a href="Expenses.dc.html" style="height: 40px; padding: 0 18px; margin-right: 8px; border-radius: 20px; background: #9FD8BF; color: #0E2A20; font-size: 14px; font-weight: 600; display: flex; align-items: center">Save</a>
+  </div>
+  <div style="padding: 4px 20px 0; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid #34403A; border-radius: 22px; overflow: hidden; height: 40px; font-size: 14px; font-weight: 500">
+      <button style="all: unset; background: #2A4A3E; display: flex; align-items: center; justify-content: center; cursor: pointer">Spent</button>
+      <button style="all: unset; display: flex; align-items: center; justify-content: center; color: #A2B1A9; cursor: pointer">Received</button>
+    </div>
+    <label style="display: flex; flex-direction: column; gap: 2px; border: 2px solid #9FD8BF; border-radius: 10px; padding: 7px 8px 7px 12px">
+      <span style="font-size: 12px; color: #9FD8BF">Amount in USD</span>
+      <span style="display: flex; align-items: center; gap: 6px"><span class="num" style="font-size: 22px; font-weight: 700; color: #A2B1A9">$</span><input class="num" value="20" style="all: unset; flex-grow: 1; min-width: 0; font-size: 22px; font-weight: 700"><span style="height: 32px; padding: 0 6px 0 10px; border-radius: 8px; background: #242A27; font-size: 14px; font-weight: 600; color: #9FD8BF; display: flex; align-items: center; gap: 2px">USD<svg width="16" height="16" viewBox="0 0 24 24" fill="#9FD8BF" aria-hidden="true"><path d="M7 10l5 5 5-5z"></path></svg></span></span>
+    </label>
+    <div style="display: flex; align-items: center; gap: 8px">
+      <label style="flex-grow: 1; display: flex; flex-direction: column; gap: 2px; border: 1px solid #34403A; border-radius: 10px; padding: 7px 12px">
+        <span style="font-size: 12px; color: #A2B1A9">1 USD in INR</span>
+        <span style="display: flex; gap: 6px; font-size: 16px"><span style="color: #A2B1A9">₹</span><input class="num" value="94.29" style="all: unset; flex-grow: 1"></span>
+      </label>
+      <button aria-label="Get the latest rate" style="all: unset; width: 48px; height: 48px; border-radius: 24px; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#9FD8BF" stroke-width="2" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"></path></svg></button>
+    </div>
+    <div style="display: flex; align-items: center; margin-top: -4px">
+      <div class="num" style="flex-grow: 1; font-size: 16px; font-weight: 600">= ₹1,885.80</div>
+      <a href="https://www.google.com/search?q=1+USD+to+INR" style="font-size: 13px; font-weight: 600; padding: 10px 4px">Check on Google</a>
+    </div>
+    <div style="font-size: 12px; color: #A2B1A9; margin-top: -10px">Latest rate, updated 3 Dec</div>
+    <label style="display: flex; flex-direction: column; gap: 2px; border: 1px solid #34403A; border-radius: 10px; padding: 7px 12px">
+      <span style="font-size: 12px; color: #A2B1A9">Where / to whom</span>
+      <input value="Starbucks, Dubai airport" style="all: unset; font-size: 16px">
+    </label>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <span style="height: 32px; padding: 0 12px; border-radius: 10px; background: #C98A72; color: #121614; font-size: 13px; font-weight: 500; display: flex; align-items: center">Food</span>
+      <span style="height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid #34403A; font-size: 13px; display: flex; align-items: center">Travel</span>
+      <span style="height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid #34403A; font-size: 13px; display: flex; align-items: center">Shopping</span>
+      <span style="height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid #34403A; font-size: 13px; display: flex; align-items: center">Others</span>
+    </div>
+    <div style="display: flex; gap: 8px">
+      <div style="flex: 1.4; background: #242A27; border-radius: 10px; padding: 12px 14px; font-size: 15px">Today</div>
+      <div style="flex: 1; background: #242A27; border-radius: 10px; padding: 12px 14px; font-size: 15px">9:10 am</div>
+    </div>
+    <div style="background: #242A27; border-radius: 10px; padding: 10px 14px"><div style="font-size: 12px; color: #A2B1A9">Paid with</div><div style="font-size: 15px">HDFC Credit card ··4421</div></div>
+    <div style="font-size: 12px; color: #A2B1A9; margin: -6px 0 0 4px">Goes on the January bill · due 20 Jan</div>
+    <label style="display: flex; flex-direction: column; gap: 2px; border: 1px solid #34403A; border-radius: 10px; padding: 7px 12px">
+      <span style="font-size: 12px; color: #A2B1A9">Note (optional)</span>
+      <input value="" placeholder="Saved with “$20 at ₹94.29”" style="all: unset; font-size: 15px; color: #A2B1A9">
+    </label>
+  </div>
+  <div role="menu" aria-label="Currency" style="position: absolute; right: 20px; top: 190px; width: 148px; max-height: 280px; overflow: hidden; background: #242A27; border-radius: 12px; padding: 6px 0; display: flex; flex-direction: column">
+    <div role="menuitem" style="height: 40px; padding: 0 16px; display: flex; align-items: center; gap: 12px; font-size: 15px"><span style="width: 40px">INR</span><span style="color: #A2B1A9">₹</span></div>
+    <div role="menuitem" style="height: 40px; padding: 0 16px; display: flex; align-items: center; gap: 12px; font-size: 15px; background: #2A4A3E"><span style="width: 40px">USD</span><span style="color: #A2B1A9">$</span></div>
+    <div role="menuitem" style="height: 40px; padding: 0 16px; display: flex; align-items: center; gap: 12px; font-size: 15px"><span style="width: 40px">AED</span><span style="color: #A2B1A9">AED</span></div>
+    <div role="menuitem" style="height: 40px; padding: 0 16px; display: flex; align-items: center; gap: 12px; font-size: 15px"><span style="width: 40px">SAR</span><span style="color: #A2B1A9">SAR</span></div>
+    <div role="menuitem" style="height: 40px; padding: 0 16px; display: flex; align-items: center; gap: 12px; font-size: 15px"><span style="width: 40px">QAR</span><span style="color: #A2B1A9">QAR</span></div>
+    <div role="menuitem" style="height: 40px; padding: 0 16px; display: flex; align-items: center; gap: 12px; font-size: 15px"><span style="width: 40px">OMR</span><span style="color: #A2B1A9">OMR</span></div>
+    <div role="menuitem" style="height: 40px; padding: 0 16px; display: flex; align-items: center; gap: 12px; font-size: 15px; color: #A2B1A9"><span style="width: 40px">KWD</span><span>scroll for more</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

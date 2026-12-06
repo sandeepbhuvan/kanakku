@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accounts and cards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Manrope:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#E7EEEA;text-decoration:none}a:hover{color:#CFE8DC}
+.num{font-family:Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #121614; color: #E7EEEA; font-family: Inter, system-ui, sans-serif">
+  <div style="height: 64px; display: flex; align-items: center; gap: 4px; padding: 0 8px">
+    <a href="More.dc.html" aria-label="Back" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#E7EEEA" stroke-width="2" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"></path></svg></a>
+    <div style="font-size: 20px; font-weight: 600">Accounts and cards</div>
+  </div>
+  <div style="padding: 0 20px; display: flex; flex-direction: column">
+    <div style="margin-top: 8px; font-size: 17px; font-weight: 600">Credit cards</div>
+    <a href="CardEdit.dc.html" style="margin-top: 8px; padding: 8px 0; display: flex; flex-direction: column">
+      <span style="display: flex; align-items: center"><span style="flex-grow: 1; font-size: 15px">Total credit limit</span><span class="num" style="font-size: 16px; font-weight: 600">₹3,00,000</span></span>
+      <span style="margin-top: 10px; height: 8px; border-radius: 4px; background: #242A27; display: block"><span style="width: 83%; height: 8px; border-radius: 4px; background: #9FD8BF; display: block"></span></span>
+      <span style="margin-top: 6px; font-size: 12px; color: #A2B1A9">Card limits use ₹2,50,000 of it · ₹50,000 not given to a card</span>
+    </a>
+    <a href="Card.dc.html" style="min-height: 64px; display: flex; align-items: center; gap: 14px; padding: 8px 0">
+      <span style="width: 44px; height: 30px; border-radius: 6px; background: #3A3356; display: flex; align-items: flex-end; padding: 0 0 5px 6px; box-sizing: border-box; font-size: 9px; color: #C9BCF0">··4421</span>
+      <span style="flex-grow: 1"><span style="display: block; font-size: 15px">HDFC Credit card ··4421</span><span style="display: block; font-size: 12px; color: #A2B1A9">January bill so far ₹19,040 · due 20 Jan</span></span>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A2B1A9" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+    </a>
+    <a href="Card.dc.html" style="min-height: 64px; display: flex; align-items: center; gap: 14px; padding: 8px 0">
+      <span style="width: 44px; height: 30px; border-radius: 6px; background: #4A3F1C; display: flex; align-items: flex-end; padding: 0 0 5px 6px; box-sizing: border-box; font-size: 9px; color: #EDD58A">··9012</span>
+      <span style="flex-grow: 1"><span style="display: block; font-size: 15px">Amazon Pay ICICI ··9012</span><span style="display: block; font-size: 12px; color: #F4B9A7">December bill ₹8,420 · due in 3 days</span></span>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A2B1A9" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+    </a>
+
+    <div style="margin-top: 24px; font-size: 17px; font-weight: 600">Other accounts</div>
+    <a href="Accounts.dc.html" style="min-height: 64px; display: flex; align-items: center; padding: 8px 0"><span style="flex-grow: 1"><span style="display: block; font-size: 15px">Salary account ··0087</span><span style="display: block; font-size: 12px; color: #A2B1A9">Federal Bank · Savings / UPI</span></span></a>
+    <a href="Accounts.dc.html" style="min-height: 64px; display: flex; align-items: center; padding: 8px 0"><span style="flex-grow: 1"><span style="display: block; font-size: 15px">Cash</span><span style="display: block; font-size: 12px; color: #A2B1A9">Cash</span></span></a>
+    <a href="Accounts.dc.html" style="min-height: 64px; display: flex; align-items: center; padding: 8px 0"><span style="flex-grow: 1"><span style="display: block; font-size: 15px">Paytm wallet</span><span style="display: block; font-size: 12px; color: #A2B1A9">Wallet</span></span></a>
+  </div>
+  <button style="all: unset; position: absolute; right: 20px; bottom: 24px; height: 48px; padding: 0 20px; border-radius: 24px; background: #9FD8BF; color: #0E2A20; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0E2A20" stroke-width="2.2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add account</button>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

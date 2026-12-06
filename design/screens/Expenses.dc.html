@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Expenses</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Manrope:wght@600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#9FD8BF;text-decoration:none}a:hover{color:#CFE8DC}
+.num{font-family:Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #121614; color: #E7EEEA; font-family: Inter, system-ui, sans-serif">
+<div style="padding: 16px 20px 0; display: flex; flex-direction: column">
+  <div style="display: flex; align-items: center; height: 56px">
+    <button style="all: unset; display: flex; align-items: center; gap: 6px; font-size: 26px; font-weight: 600; cursor: pointer">December<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#A2B1A9" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+    <div style="flex-grow: 1"></div>
+    <button aria-label="Search" style="all: unset; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A2B1A9" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg></button>
+    <button aria-label="Filters, 1 on" style="all: unset; width: 44px; height: 44px; position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A2B1A9" stroke-width="2" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"></path></svg><span style="position: absolute; top: 6px; right: 6px; width: 16px; height: 16px; border-radius: 8px; background: #9FD8BF; color: #0E2A20; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center">1</span></button>
+    <a href="AddExpense.dc.html" aria-label="Type an expense" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#A2B1A9" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></a>
+  </div>
+  <div style="margin-top: 12px; display: flex; gap: 8px">
+    <button style="all: unset; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px 0 12px; border-radius: 10px; background: #2A4A3E; font-size: 13px; font-weight: 500; cursor: pointer">HDFC Credit card ··4421<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#E7EEEA" stroke-width="2" aria-label="Remove filter" role="img"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+  </div>
+
+  <div style="margin-top: 20px; display: flex; align-items: baseline; padding-bottom: 8px; border-bottom: 1px solid #34403A">
+    <div style="flex-grow: 1; font-size: 13px; font-weight: 600; color: #A2B1A9">Today</div>
+    <div class="num" style="font-size: 13px; font-weight: 600; color: #A2B1A9">₹13,840.68</div>
+  </div>
+  <div style="display: flex; align-items: center; gap: 14px; min-height: 64px; margin-top: 6px">
+    <div style="width: 40px; height: 40px; border-radius: 20px; background: #A9A660; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121614" stroke-width="2" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5z"></path><path d="M6 11v5c3 2 9 2 12 0v-5"></path></svg></div>
+    <div style="flex-grow: 1"><div style="font-size: 15px">Pearsons</div><div style="font-size: 12px; color: #A2B1A9">4:56 pm · HDFC ··4421 · voice</div></div>
+    <div class="num" style="font-size: 16px; font-weight: 600">₹13,180.68</div>
+  </div>
+  <div style="display: flex; align-items: center; gap: 14px; min-height: 64px">
+    <div style="width: 40px; height: 40px; border-radius: 20px; background: #C98A72; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121614" stroke-width="2" aria-hidden="true"><path d="M7 3v8M5 3v5a2 2 0 004 0V3M7 11v10M17 3c-2 0-3 3-3 6s1 4 3 4v8"></path></svg></div>
+    <div style="flex-grow: 1"><div style="font-size: 15px">Starbucks</div><div style="font-size: 12px; color: #A2B1A9">9:10 am · $7 at ₹94.29</div></div>
+    <div class="num" style="font-size: 16px; font-weight: 600">₹660</div>
+  </div>
+
+  <div style="margin-top: 16px; display: flex; align-items: baseline; padding-bottom: 8px; border-bottom: 1px solid #34403A">
+    <div style="flex-grow: 1; font-size: 13px; font-weight: 600; color: #A2B1A9">Yesterday</div>
+    <div class="num" style="font-size: 13px; font-weight: 600; color: #A2B1A9">₹5,259</div>
+  </div>
+  <div style="display: flex; align-items: center; gap: 14px; min-height: 64px; margin-top: 6px">
+    <div style="width: 40px; height: 40px; border-radius: 20px; background: #9A8CC8; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121614" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"></rect><path d="M11 18h2"></path></svg></div>
+    <div style="flex-grow: 1"><div style="font-size: 15px">Phone EMI</div><div style="font-size: 12px; color: #A2B1A9">9:00 am · HDFC ··4421 · EMI 4 of 12</div></div>
+    <div class="num" style="font-size: 16px; font-weight: 600">₹5,000</div>
+  </div>
+  <div style="display: flex; align-items: center; gap: 14px; min-height: 64px">
+    <div style="width: 40px; height: 40px; border-radius: 20px; background: #C98A72; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121614" stroke-width="2" aria-hidden="true"><path d="M7 3v8M5 3v5a2 2 0 004 0V3M7 11v10M17 3c-2 0-3 3-3 6s1 4 3 4v8"></path></svg></div>
+    <div style="flex-grow: 1"><div style="font-size: 15px">Redbox</div><div style="font-size: 12px; color: #A2B1A9">10:00 pm · voice</div></div>
+    <div class="num" style="font-size: 16px; font-weight: 600">₹159</div>
+  </div>
+  <div style="display: flex; align-items: center; gap: 14px; min-height: 64px">
+    <div style="width: 40px; height: 40px; border-radius: 20px; background: #7FD3A0; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#121614" stroke-width="2" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></div>
+    <div style="flex-grow: 1"><div style="font-size: 15px">Refund · Amazon</div><div style="font-size: 12px; color: #A2B1A9">2:40 pm · HDFC ··4421 · SMS</div></div>
+    <div class="num" style="font-size: 16px; font-weight: 600; color: #7FD3A0">+₹100</div>
+  </div>
+  <div style="margin-top: 14px; font-size: 12px; color: #A2B1A9; text-align: center">Swipe left on an entry to delete it</div>
+</div>
+<nav aria-label="Main" style="position: absolute; left: 0; right: 0; bottom: 0; height: 80px; background: #1B201E; border-top: 1px solid #34403A; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; font-size: 12px">
+  <a href="Main.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; color: #A2B1A9"><span style="height: 30px; display: flex; align-items: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A2B1A9" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><path d="M12 4a8 8 0 018 8"></path></svg></span>Home</a>
+  <a href="Expenses.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; color: #E7EEEA"><span style="width: 56px; height: 30px; border-radius: 15px; background: #2A4A3E; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E7EEEA" stroke-width="2" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"></path></svg></span>Expenses</a>
+  <a href="VoiceConfirm.dc.html" aria-label="Say an expense" style="justify-self: center; width: 64px; height: 64px; margin-top: -40px; border-radius: 32px; background: #9FD8BF; border: 6px solid #121614; display: flex; align-items: center; justify-content: center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0E2A20" stroke-width="2.2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0014 0M12 18v3"></path></svg></a>
+  <a href="Split.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; color: #A2B1A9"><span style="height: 30px; display: flex; align-items: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A2B1A9" stroke-width="2" aria-hidden="true"><path d="M8 3H4v4M4 3l7 7v11M16 3h4v4M20 3l-5 5"></path></svg></span>Split</a>
+  <a href="More.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 4px; color: #A2B1A9"><span style="height: 30px; display: flex; align-items: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="#A2B1A9" aria-hidden="true"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg></span>More</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

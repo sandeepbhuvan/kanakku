@@ -75,7 +75,7 @@ There is no DI framework and almost no ViewModels. `SplitViewModel` is the excep
 
 **UI.**
 - `MainActivity` hosts a Navigation Compose graph. The `tabs` route is a pager with the bottom bar (Home, Expenses, Split, More) and a centre mic button. Other screens are string routes (`edit/{id}`, `card/{id}`, `accounts` and so on).
-- Colours and type come from the `K` object (`ui/theme`), built on the Kanakku design system. The theme follows the system setting unless the user picks light or dark.
+- Colours and type come from the `K` object (`ui/theme`), built on the Kanakku design system. Its tokens are in `design/system/tokens.json`, and the 1.0 screen designs are in `design/screens/`. The theme follows the system setting unless the user picks light or dark.
 - Home-screen widgets are Glance (`widget/Widgets.kt`). Call `Widgets.updateAllNow` / `Widgets.refresh` after changing data they show.
 
 **Other modules.**
