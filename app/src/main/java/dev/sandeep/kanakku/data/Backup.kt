@@ -11,7 +11,7 @@ import kotlinx.serialization.json.Json
 @Serializable
 data class BackupFile(
     val app: String = "kanakku",
-    val version: Int = 4,
+    val version: Int = 5,
     val createdAt: String,
     val categories: List<Category>,
     val accounts: List<Account>,
@@ -26,18 +26,20 @@ data class BackupFile(
     val splits: List<SplitRecord> = emptyList(),
     // Version 4. EMIs are in [recurring]; card details are in [accounts].
     val creditLimitTotal: Long? = null,
+    // Version 5.
+    val defaultAccountId: Long? = null,
 )
 
 object Backup {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = false; encodeDefaults = true }
 
-    suspend fun export(context: Context, db: KanakkuDb, to: Uri, creditLimitTotal: Long? = null): Int {
-        val file = snapshot(db, creditLimitTotal)
+    suspend fun export(context: Context, db: KanakkuDb, to: Uri, creditLimitTotal: Long? = null, defaultAccountId: Long? = null): Int {
+        val file = snapshot(db, creditLimitTotal, defaultAccountId)
         context.contentResolver.openOutputStream(to, "wt")!!.use { it.write(encode(file)) }
         return file.expenses.size
     }
 
-    suspend fun snapshot(db: KanakkuDb, creditLimitTotal: Long? = null): BackupFile = BackupFile(
+    suspend fun snapshot(db: KanakkuDb, creditLimitTotal: Long? = null, defaultAccountId: Long? = null): BackupFile = BackupFile(
             createdAt = java.time.LocalDateTime.now().toString(),
             categories = db.categories().all(),
             accounts = db.accounts().all(),
@@ -49,6 +51,7 @@ object Backup {
             groupMembers = db.people().members(),
             splits = db.splits().all(),
             creditLimitTotal = creditLimitTotal,
+            defaultAccountId = defaultAccountId,
         )
 
     fun encode(f: BackupFile): ByteArray = json.encodeToString(BackupFile.serializer(), f).toByteArray()

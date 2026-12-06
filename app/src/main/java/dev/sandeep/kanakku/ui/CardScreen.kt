@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -135,6 +136,29 @@ fun AccountsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                     AccountRow(c.displayName(), subtitle) { onOpen("card/${c.id}") }
                 }
             }
+            item { Heading("Default account") }
+            item {
+                val def = accounts.firstOrNull { it.id == settings?.defaultAccountId }
+                var open by remember { mutableStateOf(false) }
+                Box {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(12.dp)).clickable { open = true }.padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(def?.displayName() ?: "None", style = MaterialTheme.typography.bodyLarge)
+                            Text("Used when you don't say how you paid", style = MaterialTheme.typography.bodySmall, color = K.inkMuted)
+                        }
+                        Icon(androidx.compose.material.icons.Icons.Rounded.ArrowDropDown, null, tint = K.inkMuted)
+                    }
+                    DropdownMenu(open, { open = false }, Modifier.heightIn(max = 320.dp)) {
+                        DropdownMenuItem({ Text("None") }, { scope.launch { app.settings.setDefaultAccount(null) }; open = false })
+                        accounts.forEach { a ->
+                            DropdownMenuItem({ Text(a.displayName()) }, { scope.launch { app.settings.setDefaultAccount(a.id) }; open = false })
+                        }
+                    }
+                }
+            }
             item { Heading(if (cards.isEmpty()) "Accounts" else "Other accounts") }
             items(others, key = { it.id }) { a ->
                 AccountRow(a.displayName(), listOfNotNull(a.bankName, a.mode.label).joinToString(" · ")) { editing = a }
@@ -144,7 +168,10 @@ fun AccountsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     editing?.let { a ->
         AccountDialog(a, onSave = { scope.launch { app.db.accounts().upsert(it) }; editing = null },
             onDelete = if (a.id != 0L) ({
-                scope.launch { app.db.expenses().clearAccount(a.id); app.db.recurring().deleteEmisFor(a.id); app.db.recurring().clearAccount(a.id); app.db.accounts().delete(a) }
+                scope.launch {
+                    app.db.expenses().clearAccount(a.id); app.db.recurring().deleteEmisFor(a.id); app.db.recurring().clearAccount(a.id); app.db.accounts().delete(a)
+                    if (settings?.defaultAccountId == a.id) app.settings.setDefaultAccount(null)
+                }
                 editing = null
             }) else null,
             onDismiss = { editing = null },

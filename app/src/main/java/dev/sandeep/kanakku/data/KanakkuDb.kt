@@ -56,10 +56,21 @@ object DefaultCategories {
         Category(name = "Rent", color = 0xFFC9D3DC, colorDark = 0xFF8C98A4, icon = "rent", sortOrder = 6),
         Category(name = "Health", color = 0xFFB9E4DE, colorDark = 0xFF73ADA5, icon = "health", sortOrder = 7),
         Category(name = "Entertainment", color = 0xFFF5CFA8, colorDark = 0xFFC79563, icon = "entertainment", sortOrder = 8),
-        Category(name = "Travel", color = 0xFFB7DCEB, colorDark = 0xFF6FA3B8, icon = "travel", sortOrder = 9),
-        Category(name = "Education", color = 0xFFE3E1A8, colorDark = 0xFFA9A660, icon = "education", sortOrder = 10),
-        Category(name = "Income", color = 0xFFD4EEDC, colorDark = 0xFF5FA67C, icon = "income", sortOrder = 11),
-        Category(name = "Others", color = 0xFFDCDCDC, colorDark = 0xFF9A9A9A, icon = "others", sortOrder = 12),
+        Category(name = "Education", color = 0xFFE3E1A8, colorDark = 0xFFA9A660, icon = "education", sortOrder = 9),
+        Category(name = "Income", color = 0xFFD4EEDC, colorDark = 0xFF5FA67C, icon = "income", sortOrder = 10),
+        Category(name = "Others", color = 0xFFDCDCDC, colorDark = 0xFF9A9A9A, icon = "others", sortOrder = 11),
+    )
+
+    /** Names of the built-in categories; anything else is one the user added. "Travel" was folded into Transport. */
+    val names = list.map { it.name } + "Travel"
+
+    /** Categories offered in Settings › Categories, added only when you pick them. Colour is set when added. */
+    val optional: List<Pair<String, String>> = listOf(
+        "Coffee & Snacks" to "coffee", "Drinks" to "drinks", "Personal care" to "personal_care", "Clothing" to "clothing",
+        "Electronics" to "electronics", "Mobile & Internet" to "phone", "Subscriptions" to "subscriptions",
+        "Insurance" to "insurance", "EMI & Loans" to "loan", "Investments" to "invest", "Taxes & Fees" to "tax",
+        "Gifts & Donations" to "gift", "Family" to "family", "Kids" to "kids", "Pets" to "pets", "Fitness" to "fitness",
+        "Home & Repairs" to "home_repair", "Domestic help" to "help", "Laundry" to "laundry",
     )
 
     /** Extra colours offered when someone adds a category. */

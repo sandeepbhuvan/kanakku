@@ -86,7 +86,7 @@ object AutoBackup {
     suspend fun run(app: AppContainer, target: String) {
         val drive = target == DRIVE
         try {
-            val bytes = Backup.encode(Backup.snapshot(app.db, app.settings.current().creditLimitTotal))
+            val bytes = Backup.encode(app.settings.current().let { s -> Backup.snapshot(app.db, s.creditLimitTotal, s.defaultAccountId) })
             val where = if (drive) toDrive(app, bytes) else toFolder(app, bytes)
             app.settings.setLastBackup(drive, "${stamp()} · saved to $where")
         } catch (e: NeedsSignIn) {

@@ -147,7 +147,7 @@ class VoiceCaptureActivity : ComponentActivity() {
         recorder = null
         if (end == WavRecorder.End.NO_SPEECH) {
             file.delete()
-            phase = Phase.Confirm(Draft(source = Source.VOICE_OFFLINE, notice = "Didn't hear anything. Fill it in, or tap Record again."))
+            phase = Phase.Confirm(app.withDefaultAccount(Draft(source = Source.VOICE_OFFLINE, notice = "Didn't hear anything. Fill it in, or tap Record again.")))
             return
         }
         if (isFinishing) return
@@ -159,7 +159,7 @@ class VoiceCaptureActivity : ComponentActivity() {
         phase = Phase.Listening
         val lang = app.settings.current().offlineLanguage
         val text = OnDeviceTranscriber.listenLive(this, lang)
-        phase = if (text == null) Phase.Confirm(Draft(source = Source.VOICE_OFFLINE, notice = "The phone's speech recognizer didn't catch that. Fill it in by hand."))
+        phase = if (text == null) Phase.Confirm(app.withDefaultAccount(Draft(source = Source.VOICE_OFFLINE, notice = "The phone's speech recognizer didn't catch that. Fill it in by hand.")))
         else Phase.Confirm(app.fromTranscript(text).copy(notice = "Offline guess from: “$text”", clipPath = (phase as? Phase.Confirm)?.draft?.clipPath))
     }
 

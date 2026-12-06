@@ -118,7 +118,7 @@ object LocalVoiceParser {
                     val w = t[e]
                     if (w == "and" || w == "&") { e++; continue }
                     if (w.toDoubleOrNull() != null || w in SPLIT_STOP || w in YESTERDAY || w in TODAY || w in CURRENCY ||
-                        CategoryKeywords.match(listOf(w)) != null) break
+                        CategoryKeywords.match(listOf(w), CategoryKeywords.CORE) != null) break
                     names += w; e++
                 }
                 val bigIdx = t.indices.filter { (it < sw || it >= e) && t[it].toDoubleOrNull() != null }.maxByOrNull { t[it].toDouble() }
@@ -443,7 +443,7 @@ object LocalVoiceParser {
             val parts = tokenize(c)
             if (parts.isNotEmpty() && toks.windowed(parts.size).any { it == parts }) return c
         }
-        CategoryKeywords.match(toks)?.let { real(it) }?.let { return it }
+        CategoryKeywords.match(toks, categories)?.let { real(it) }?.let { return it }
         if (type == TxType.CREDIT) real("Income")?.let { return it }
         return null
     }

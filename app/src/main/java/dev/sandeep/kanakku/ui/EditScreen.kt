@@ -49,10 +49,10 @@ fun EditScreen(id: Long, onDelete: (dev.sandeep.kanakku.data.Expense) -> Unit, o
     val scope = rememberCoroutineScope()
     val categories by remember { app.db.categories().observeAll() }.collectAsState(emptyList())
     val accounts by remember { app.db.accounts().observeAll() }.collectAsState(emptyList())
-    var draft by remember { mutableStateOf<Draft?>(if (id == 0L) Draft() else null) }
+    var draft by remember { mutableStateOf<Draft?>(null) }
     var tried by remember { mutableStateOf(false) }
 
-    LaunchedEffect(id) { if (id != 0L) draft = app.db.expenses().get(id)?.let { Draft.from(it) } ?: Draft() }
+    LaunchedEffect(id) { draft = (if (id != 0L) app.db.expenses().get(id)?.let { Draft.from(it) } else null) ?: app.newDraft() }
 
     Scaffold(
         containerColor = K.background,

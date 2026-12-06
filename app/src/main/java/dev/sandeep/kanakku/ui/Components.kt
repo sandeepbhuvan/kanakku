@@ -26,6 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -80,15 +84,64 @@ fun categoryIcon(key: String): ImageVector = when (key) {
     "rent" -> Icons.Rounded.Home
     "health" -> Icons.Rounded.LocalHospital
     "entertainment" -> Icons.Rounded.Movie
-    "travel" -> Icons.Rounded.Flight
     "education" -> Icons.Rounded.School
     "income" -> Icons.Rounded.Savings
+    "others" -> Icons.Rounded.Category
+    "coffee" -> Icons.Rounded.LocalCafe
+    "fastfood" -> Icons.Rounded.Fastfood
+    "bakery" -> Icons.Rounded.BakeryDining
+    "drinks" -> Icons.Rounded.LocalBar
+    "travel" -> Icons.Rounded.Flight
+    "train" -> Icons.Rounded.Train
+    "car" -> Icons.Rounded.DirectionsCar
+    "bike" -> Icons.Rounded.TwoWheeler
+    "taxi" -> Icons.Rounded.LocalTaxi
+    "parking" -> Icons.Rounded.LocalParking
+    "hotel" -> Icons.Rounded.Hotel
+    "phone" -> Icons.Rounded.PhoneAndroid
+    "wifi" -> Icons.Rounded.Wifi
+    "water" -> Icons.Rounded.WaterDrop
+    "subscriptions" -> Icons.Rounded.Subscriptions
+    "music" -> Icons.Rounded.MusicNote
+    "games" -> Icons.Rounded.SportsEsports
+    "sports" -> Icons.Rounded.SportsSoccer
+    "fitness" -> Icons.Rounded.FitnessCenter
+    "personal_care" -> Icons.Rounded.Spa
+    "salon" -> Icons.Rounded.ContentCut
+    "pharmacy" -> Icons.Rounded.LocalPharmacy
+    "medical" -> Icons.Rounded.MedicalServices
+    "clothing" -> Icons.Rounded.Checkroom
+    "electronics" -> Icons.Rounded.Devices
+    "store" -> Icons.Rounded.Storefront
+    "gift" -> Icons.Rounded.CardGiftcard
+    "celebration" -> Icons.Rounded.Celebration
+    "family" -> Icons.Rounded.FamilyRestroom
+    "kids" -> Icons.Rounded.ChildCare
+    "pets" -> Icons.Rounded.Pets
+    "home_repair" -> Icons.Rounded.Handyman
+    "help" -> Icons.Rounded.CleaningServices
+    "laundry" -> Icons.Rounded.LocalLaundryService
+    "books" -> Icons.AutoMirrored.Rounded.MenuBook
+    "work" -> Icons.Rounded.Work
+    "insurance" -> Icons.Rounded.HealthAndSafety
+    "loan" -> Icons.Rounded.CreditCard
+    "invest" -> Icons.AutoMirrored.Rounded.TrendingUp
+    "tax" -> Icons.AutoMirrored.Rounded.ReceiptLong
+    "atm" -> Icons.Rounded.LocalAtm
     "bank" -> Icons.Rounded.AccountBalance
     else -> Icons.Rounded.Category
 }
 
-val categoryIconKeys = listOf("food", "groceries", "transport", "fuel", "shopping", "bills", "rent", "health",
-    "entertainment", "travel", "education", "income", "others")
+/** Icons offered for a category, in the order shown. */
+val categoryIconKeys = listOf(
+    "food", "groceries", "transport", "fuel", "shopping", "bills", "rent", "health",
+    "entertainment", "education", "income", "others", "coffee", "fastfood", "bakery", "drinks",
+    "travel", "train", "car", "bike", "taxi", "parking", "hotel", "phone",
+    "wifi", "water", "subscriptions", "music", "games", "sports", "fitness", "personal_care",
+    "salon", "pharmacy", "medical", "clothing", "electronics", "store", "gift", "celebration",
+    "family", "kids", "pets", "home_repair", "help", "laundry", "books", "work",
+    "insurance", "loan", "invest", "tax", "atm",
+)
 
 @Composable
 fun CategoryBadge(category: Category?, size: Dp = 40.dp) {

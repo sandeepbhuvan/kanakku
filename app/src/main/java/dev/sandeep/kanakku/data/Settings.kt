@@ -50,6 +50,8 @@ data class AppSettings(
     val currency: String = "INR",
     /** The total limit across all credit cards, in paise; card limits must add up to no more than this. */
     val creditLimitTotal: Long? = null,
+    /** The account an entry gets when you don't say how you paid; null = none. */
+    val defaultAccountId: Long? = null,
     val keepSplitHistory: Boolean = false,
     val quickMode: QuickMode = QuickMode.FREQUENT,
     /** Always 3 slots; null = empty. */
@@ -81,6 +83,8 @@ class Settings(private val context: Context) {
         val currency = stringPreferencesKey("currency")
         val creditLimitTotal = androidx.datastore.preferences.core.longPreferencesKey("credit_limit_total")
         val splitHistory = booleanPreferencesKey("split_history")
+        val defaultAccount = androidx.datastore.preferences.core.longPreferencesKey("default_account")
+        val travelMerged = booleanPreferencesKey("travel_merged")
         val quickMode = stringPreferencesKey("quick_mode")
         val quickChips = stringPreferencesKey("quick_chips")
         val localEvery = stringPreferencesKey("backup_local_every")
@@ -111,6 +115,7 @@ class Settings(private val context: Context) {
         languages = this[K.languages] ?: dev.sandeep.kanakku.util.Languages.DEFAULT,
         currency = this[K.currency] ?: "INR",
         creditLimitTotal = this[K.creditLimitTotal],
+        defaultAccountId = this[K.defaultAccount],
         keepSplitHistory = this[K.splitHistory] ?: false,
         quickMode = this[K.quickMode]?.let { runCatching { QuickMode.valueOf(it) }.getOrNull() } ?: QuickMode.FREQUENT,
         quickChips = this[K.quickChips]?.let { runCatching { json.decodeFromString(chipsSer, it) }.getOrNull() }
@@ -144,6 +149,9 @@ class Settings(private val context: Context) {
     suspend fun setCurrency(code: String) = context.store.edit { it[K.currency] = code }
     suspend fun setCreditLimitTotal(paise: Long?) = context.store.edit { if (paise == null) it.remove(K.creditLimitTotal) else it[K.creditLimitTotal] = paise }
     suspend fun setLanguages(codes: Set<String>) = context.store.edit { it[K.languages] = codes + "en" }
+    suspend fun setDefaultAccount(id: Long?) = context.store.edit { if (id == null) it.remove(K.defaultAccount) else it[K.defaultAccount] = id }
+    suspend fun travelMerged(): Boolean = context.store.data.first()[K.travelMerged] ?: false
+    suspend fun setTravelMerged() = context.store.edit { it[K.travelMerged] = true }
     suspend fun setKeepSplitHistory(v: Boolean) = context.store.edit { it[K.splitHistory] = v }
     suspend fun setQuickMode(m: QuickMode) = context.store.edit { it[K.quickMode] = m.name }
     suspend fun setQuickChips(chips: List<QuickChip?>) = context.store.edit { it[K.quickChips] = json.encodeToString(chipsSer, chips) }

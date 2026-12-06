@@ -50,7 +50,7 @@ class GeminiClient(private val apiKey: String, private val model: String) {
         val b64 = Base64.encodeToString(wav.readBytes(), Base64.NO_WRAP)
         val body = buildJsonObject {
             // Standing rules go in the system instruction; the turn itself carries only "now" and the audio.
-            putJsonObject("systemInstruction") { putJsonArray("parts") { addJsonObject { put("text", Prompts.VOICE_RULES) } } }
+            putJsonObject("systemInstruction") { putJsonArray("parts") { addJsonObject { put("text", Prompts.voiceSystem(ctx)) } } }
             putJsonArray("contents") {
                 addJsonObject {
                     put("role", "user")
@@ -205,6 +205,10 @@ data class PromptContext(
     val languages: String = "English and Malayalam",
     /** ISO code of the user's own currency. */
     val currency: String = "INR",
+    /** Each account's exact name (as in [accounts]) and the words that point to it. */
+    val accountWords: Map<String, List<String>> = emptyMap(),
+    /** Categories the user added themselves, beyond the built-in ones. */
+    val customCategories: List<String> = emptyList(),
 )
 
 object Prompts {
@@ -224,13 +228,30 @@ Rules:
 - type: CREDIT only if they received money (salary, refund, cashback, "got", "kitti", "mila", "credited"); otherwise DEBIT.
 - payee: the shop, place or app they paid, short, written in English letters (transliterate names from any script). A person only if they actually paid that person ("gave Arun 500"). People they split the bill with are never the payee: then use the shop, or else the item ("Biriyani").
 - note: anything else useful in a few words, else null.
-- category: exactly one of the allowed values; use "Others" if unsure, "Income" for money received.
-- account: one of the allowed values only if they said how they paid (cash, a bank, a card, GPay/UPI), else null.
+- category: exactly one of the user's categories listed below; use "Others" if unsure, "Income" for money received.
+- account: one of the user's accounts listed below, only when they explicitly said how they paid (cash, a bank, a card, GPay/UPI, a wallet). Never guess from the shop or the amount. If what they said fits more than one account equally, or they said nothing about it, null: the app then uses their default account.
 - date: YYYY-MM-DD only if they said a day or date. Resolve "yesterday" in any language ("innale", "kal", "nethu"), "day before yesterday" ("minyaannu", "parson"), "last Friday", "the 5th" against now. Hindi "kal" means yesterday when the money is already spent. Never a future date unless clearly said. Otherwise null.
 - time: HH:mm (24 h) only if they said a time or a part of the day: morning 09:00, afternoon 13:00, evening 18:00, night 21:00. "2 manikku" at lunch is 14:00; small hours without am/pm usually mean pm. Otherwise null.
 - transcript: what was said, in the original language and script.
 - confidence: 0 to 1, how sure you are of the amount.
 """.trim()
+
+    /** The standing rules plus this user's own categories and accounts. */
+    fun voiceSystem(c: PromptContext) = buildString {
+        append(VOICE_RULES)
+        append("\n\nThe user's categories: ").append(c.categories.joinToString(", ")).append('.')
+        if (c.customCategories.isNotEmpty())
+            append(" They added ").append(c.customCategories.joinToString(", "))
+                .append(" themselves: prefer one of these whenever it fits better than a general one.")
+        if (c.accounts.isEmpty()) append("\nThe user has no accounts set up: account is always null.")
+        else {
+            append("\nThe user's accounts, each with words that refer to it. Return the name before the colon exactly:")
+            c.accounts.forEach { a ->
+                append("\n- ").append(a)
+                c.accountWords[a]?.takeIf { it.isNotEmpty() }?.let { append(": ").append(it.joinToString(", ")) }
+            }
+        }
+    }
 
     fun expenseSchema(c: PromptContext): JsonObject = buildJsonObject {
         put("type", "OBJECT")

@@ -185,7 +185,7 @@ fun SmsImportScreen(sharedText: String?, onBack: () -> Unit) {
                         val list = rows.filter { it.selected }.map { r ->
                             val p = r.p
                             val acc = accs.firstOrNull { p.last4 != null && it.last4 == p.last4 } ?: accs.firstOrNull { p.bank != null && it.bankName == p.bank }
-                            val catName = if (p.type == TxType.CREDIT) "Income" else CategoryKeywords.match(LocalVoiceParser.tokenize(p.payee))
+                            val catName = if (p.type == TxType.CREDIT) "Income" else CategoryKeywords.match(LocalVoiceParser.tokenize(p.payee), cats.map { it.name })
                             val learned = p.payee.takeIf { it.isNotBlank() }?.let { app.db.expenses().lastCategoryFor(it) }
                             val dt = LocalDateTime.of(p.date ?: LocalDate.now(), p.time ?: LocalTime.NOON)
                             Expense(amountPaise = p.amountPaise ?: 0, type = p.type, payee = p.payee,

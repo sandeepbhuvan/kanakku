@@ -116,7 +116,7 @@ fun SettingsScreen(settings: AppSettings, padding: PaddingValues, onOpen: (Strin
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         scope.launch {
-            val n = runCatching { Backup.export(ctx, app.db, uri, app.settings.current().creditLimitTotal) }
+            val n = runCatching { app.settings.current().let { s -> Backup.export(ctx, app.db, uri, s.creditLimitTotal, s.defaultAccountId) } }
             Toast.makeText(ctx, n.fold({ "Saved $it entries to the backup file" }, { "Couldn't save: ${it.message}" }), Toast.LENGTH_LONG).show()
         }
     }
@@ -220,6 +220,8 @@ fun SettingsScreen(settings: AppSettings, padding: PaddingValues, onOpen: (Strin
                     scope.launch {
                         Backup.restore(app.db, f, app.photoDir()); Widgets.refresh(ctx)
                         if (f.version >= 4) app.settings.setCreditLimitTotal(f.creditLimitTotal)
+                        if (f.version >= 5) app.settings.setDefaultAccount(f.defaultAccountId)
+                        app.mergeTravel()
                         Toast.makeText(ctx, "Restored ${f.expenses.size} entries", Toast.LENGTH_LONG).show()
                     }
                 }) { Text("Replace", color = K.negative) }
@@ -456,11 +458,23 @@ fun CategoriesScreen(onBack: () -> Unit) {
                 editing = Category(name = "", color = l, colorDark = d, sortOrder = categories.size)
             }) { Text("Add category") }
         }) { pad ->
-        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(categories, key = { it.id }) { c ->
                 KCard(onClick = { editing = c }) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         CategoryBadge(c); Text(c.name, style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+            }
+            val more = DefaultCategories.optional.filter { (n, _) -> categories.none { it.name.equals(n, true) } }
+            if (more.isNotEmpty()) item {
+                Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("More you can add", style = MaterialTheme.typography.titleMedium)
+                    Text("Tap one to add it. Voice entries start using it straight away.", style = MaterialTheme.typography.bodySmall, color = K.inkMuted)
+                    OptionalCategories(more) { (name, icon) ->
+                        val (l, d) = DefaultCategories.palette[categories.size % DefaultCategories.palette.size]
+                        scope.launch { app.db.categories().upsert(Category(name = name, color = l, colorDark = d, icon = icon, sortOrder = categories.size)) }
                     }
                 }
             }
@@ -475,13 +489,27 @@ fun CategoriesScreen(onBack: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+private fun OptionalCategories(options: List<Pair<String, String>>, onAdd: (Pair<String, String>) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { o ->
+            androidx.compose.material3.AssistChip(
+                onClick = { onAdd(o) },
+                label = { Text(o.first) },
+                leadingIcon = { Icon(categoryIcon(o.second), null, Modifier.size(18.dp)) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun CategoryDialog(initial: Category, onSave: (Category) -> Unit, onDelete: (() -> Unit)?, onDismiss: () -> Unit) {
     var c by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial.id == 0L) "New category" else "Category") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(c.name, { c = c.copy(name = it) }, label = { Text("Name") }, singleLine = true)
                 Text("Colour", style = MaterialTheme.typography.labelLarge, color = K.inkMuted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

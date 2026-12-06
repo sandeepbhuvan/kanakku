@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import androidx.room.withTransaction
 import java.io.File
 import java.time.LocalDateTime
 
@@ -38,6 +39,8 @@ class KanakkuApp : Application() {
         container.scope.launch { container.settings.flow.collect { Money.currency = dev.sandeep.kanakku.util.Currencies.of(it.currency) } }
         container.scope.launch {
             container.db.seedIfEmpty()
+            // A failed merge is retried next launch rather than crashing this one.
+            if (!container.settings.travelMerged() && runCatching { container.mergeTravel() }.isSuccess) container.settings.setTravelMerged()
             container.catchUp()
             dev.sandeep.kanakku.widget.Widgets.updateAllNow(this@KanakkuApp)
         }
@@ -97,7 +100,11 @@ data class Draft(
 object CategoryPick {
     fun others(cats: List<Category>): Category? = cats.firstOrNull { it.name.equals("Others", true) }
     fun resolve(name: String?, cats: List<Category>): Category? =
-        name?.trim()?.takeIf { it.isNotEmpty() }?.let { n -> cats.firstOrNull { it.name.equals(n, true) } } ?: others(cats)
+        name?.trim()?.takeIf { it.isNotEmpty() }?.let { n ->
+            cats.firstOrNull { it.name.equals(n, true) }
+                // Travel was folded into Transport: old suggestions and files still say Travel.
+                ?: if (n.equals("Travel", true)) cats.firstOrNull { it.name.equals("Transport", true) } else null
+        } ?: others(cats)
 }
 
 class AppContainer(val context: Context) {
@@ -140,9 +147,23 @@ class AppContainer(val context: Context) {
     suspend fun promptContext(): Triple<PromptContext, List<Category>, List<Account>> {
         val cats = db.categories().all()
         val accs = db.accounts().all()
+        val builtIn = dev.sandeep.kanakku.data.DefaultCategories.names
+        val words = accs.zip(aliases(accs)).associate { (a, al) ->
+            a.displayName() to (al.aliases + listOfNotNull(a.last4?.let { "card ending $it" })).distinct()
+        }
         return Triple(PromptContext(LocalDateTime.now(), cats.map { it.name }, accs.map { it.displayName() },
-            dev.sandeep.kanakku.util.Languages.names(settings.current().languages), settings.current().currency), cats, accs)
+            dev.sandeep.kanakku.util.Languages.names(settings.current().languages), settings.current().currency,
+            accountWords = words, customCategories = cats.map { it.name }.filter { n -> builtIn.none { it.equals(n, true) } }), cats, accs)
     }
+
+    /** Fills in your default account when the entry has none (you didn't say how you paid). */
+    suspend fun withDefaultAccount(d: Draft): Draft {
+        if (d.accountId != null) return d
+        val id = settings.current().defaultAccountId ?: return d
+        return if (db.accounts().all().any { it.id == id }) d.copy(accountId = id) else d
+    }
+
+    suspend fun newDraft(): Draft = withDefaultAccount(Draft())
 
     /** Gemini first; on any failure, on-device speech to text and the rule-based parser. */
     suspend fun processClip(wav: File): Draft {
@@ -151,7 +172,7 @@ class AppContainer(val context: Context) {
         val reason: String = if (client == null) "No Gemini key set" else if (!online()) "You're offline" else {
             try {
                 val p = client.parseVoice(wav, ctx)
-                return convertForeign(fromAi(p, cats, accs, ctx.now).copy(source = Source.VOICE_AI, clipPath = null), p.currency).also { wav.delete() }
+                return withDefaultAccount(convertForeign(fromAi(p, cats, accs, ctx.now).copy(source = Source.VOICE_AI, clipPath = null), p.currency)).also { wav.delete() }
             } catch (e: AiError) {
                 e.message ?: "Gemini failed"
             } catch (e: Exception) {
@@ -160,8 +181,8 @@ class AppContainer(val context: Context) {
         }
         val lang = settings.current().offlineLanguage
         val text = OnDeviceTranscriber.transcribeFile(context, wav, lang)
-            ?: return Draft(source = Source.VOICE_OFFLINE, clipPath = wav.path,
-                notice = "$reason, and the phone couldn't turn the clip into text. Fill it in, or tap Listen again.")
+            ?: return withDefaultAccount(Draft(source = Source.VOICE_OFFLINE, clipPath = wav.path,
+                notice = "$reason, and the phone couldn't turn the clip into text. Fill it in, or tap Record again."))
         return fromTranscript(text, cats, accs).copy(clipPath = wav.path, notice = "$reason. Offline guess from: “$text”")
     }
 
@@ -175,12 +196,12 @@ class AppContainer(val context: Context) {
         if (r0.payee.isNotBlank()) learned[r0.payee] = db.expenses().lastCategoryFor(r0.payee)?.let { id -> categories.firstOrNull { it.id == id }?.name }
         val r = LocalVoiceParser.parse(text, now, categories.map { it.name }, aliases(accounts)) { learned[it] }
         val res = DateResolver.resolveLocal(r.date, r.time, now)
-        return convertForeign(Draft(
+        return withDefaultAccount(convertForeign(Draft(
             amountPaise = r.amountPaise, type = r.type, payee = r.payee, note = r.note,
             categoryId = CategoryPick.resolve(r.category, categories)?.id,
             accountId = r.accountId, dateTime = res.dateTime, inFuture = res.inFuture,
             source = Source.VOICE_OFFLINE, rawText = text,
-        ), dev.sandeep.kanakku.util.Currencies.spoken(text))
+        ), dev.sandeep.kanakku.util.Currencies.spoken(text)))
     }
 
     val rates by lazy { dev.sandeep.kanakku.util.Rates(File(context.filesDir, "rates").apply { mkdirs() }) }
@@ -218,12 +239,45 @@ class AppContainer(val context: Context) {
         )
     }
 
+    /**
+     * Travel and Transport are one category now: Travel's entries, recurring items, budget and widget chips
+     * move to Transport and Travel goes. With no Transport, Travel is just renamed. Runs once, and after a restore.
+     */
+    suspend fun mergeTravel() {
+        val cats = db.categories().all()
+        val travel = cats.firstOrNull { it.name.equals("Travel", true) } ?: return
+        val transport = cats.firstOrNull { it.name.equals("Transport", true) }
+        if (transport == null) { db.categories().upsert(travel.copy(name = "Transport", icon = "transport")); return }
+        db.withTransaction {
+            db.expenses().moveCategory(travel.id, transport.id)
+            db.recurring().moveCategory(travel.id, transport.id)
+            val budgets = db.budgets().all()
+            budgets.firstOrNull { it.categoryId == travel.id }?.let { tb ->
+                val pb = budgets.firstOrNull { it.categoryId == transport.id }?.amountPaise ?: 0
+                db.budgets().set(transport.id, pb + tb.amountPaise)
+                db.budgets().remove(travel.id)
+            }
+            db.categories().delete(travel)
+        }
+        val s = settings.current()
+        if (s.quickChips.any { it?.categoryId == travel.id })
+            settings.setQuickChips(s.quickChips.map { c -> if (c?.categoryId == travel.id) c.copy(categoryId = transport.id) else c })
+    }
+
+    /** Pull to refresh: due recurring items and EMIs, entries waiting for Gemini, and the widgets. */
+    suspend fun refresh() {
+        kotlinx.coroutines.withTimeoutOrNull(5_000) { runCatching { catchUp() } }
+        // Gemini corrections run as unique background work, so a slow call never holds the spinner.
+        Jobs.improveSoon(context)
+        dev.sandeep.kanakku.widget.Widgets.updateAllNow(context)
+    }
+
     /** The fallback when nothing matched: your "Others" category, or null (then you must pick one). */
     fun others(cats: List<Category>): Category? = CategoryPick.others(cats)
 
     fun photoDir(): File = File(context.filesDir, "photos").apply { mkdirs() }
 
-    private fun aliases(accounts: List<Account>) = accounts.map { a ->
+    fun aliases(accounts: List<Account>) = accounts.map { a ->
         val words = mutableListOf<String>()
         if (a.nickname.isNotBlank()) words += a.nickname
         a.bankName?.let { words += Banks.spokenAliases(it) }

@@ -95,6 +95,7 @@ interface ExpenseDao {
     @Delete suspend fun delete(e: Expense)
     @Query("UPDATE expense SET categoryId = NULL WHERE categoryId = :categoryId") suspend fun clearCategory(categoryId: Long)
     @Query("UPDATE expense SET accountId = NULL WHERE accountId = :accountId") suspend fun clearAccount(accountId: Long)
+    @Query("UPDATE expense SET categoryId = :to WHERE categoryId = :from") suspend fun moveCategory(from: Long, to: Long)
     @Query("DELETE FROM expense") suspend fun deleteAll()
     @Query("DELETE FROM expense WHERE timestamp >= :from AND timestamp < :to") suspend fun deleteBetween(from: Long, to: Long)
 }
@@ -148,6 +149,7 @@ interface RecurringDao {
     /** When a card is deleted: its EMIs go, other rules just lose the account. */
     @Query("DELETE FROM recurring WHERE accountId = :accountId AND isEmi = 1") suspend fun deleteEmisFor(accountId: Long)
     @Query("UPDATE recurring SET accountId = NULL WHERE accountId = :accountId") suspend fun clearAccount(accountId: Long)
+    @Query("UPDATE recurring SET categoryId = :to WHERE categoryId = :from") suspend fun moveCategory(from: Long, to: Long)
     @Query("DELETE FROM recurring") suspend fun deleteAll()
 }
 

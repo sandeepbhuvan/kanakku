@@ -228,7 +228,7 @@ private suspend fun resolve(app: AppContainer, found: List<ImportRow>): List<Dra
         val category = cat(r.category)
             ?: (if (r.type == TxType.CREDIT) cat("Income") else null)
             ?: r.payee.takeIf { it.isNotBlank() }?.let { p -> app.db.expenses().lastCategoryFor(p)?.let { id -> cats.firstOrNull { it.id == id } } }
-            ?: cat(CategoryKeywords.match(LocalVoiceParser.tokenize(r.payee + " " + r.note + " " + (r.category ?: ""))))
+            ?: cat(CategoryKeywords.match(LocalVoiceParser.tokenize(r.payee + " " + r.note + " " + (r.category ?: "")), cats.map { it.name }))
             ?: others
         val account = r.account?.let { a ->
             accs.firstOrNull { it.displayName().equals(a, true) } ?: accs.firstOrNull { acc ->

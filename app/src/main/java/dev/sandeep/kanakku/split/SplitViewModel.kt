@@ -202,21 +202,21 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         val mine = result.perPerson[ME] ?: return null
         if (mine <= 0) return null
         val cats = app.db.categories().all()
-        val guess = category ?: CategoryKeywords.match(LocalVoiceParser.tokenize(merchant + " " + items.joinToString(" ") { it.name }))
+        val guess = category ?: CategoryKeywords.match(LocalVoiceParser.tokenize(merchant + " " + items.joinToString(" ") { it.name }), cats.map { it.name })
         val cat = cats.firstOrNull { it.name.equals(guess, true) } ?: app.others(cats)
         val others = people.filter { it != ME }
         // The bill photo comes along as the expense's photo.
         val photo = bill?.let { jpeg ->
             withContext(Dispatchers.IO) { runCatching { File(app.photoDir(), "photo_${System.currentTimeMillis()}.jpg").apply { writeBytes(jpeg) }.path }.getOrNull() }
         }
-        return Draft(
+        return app.withDefaultAccount(Draft(
             photoPath = photo,
             amountPaise = mine,
             payee = merchant.ifBlank { items.firstOrNull()?.name.orEmpty() },
             note = if (others.isEmpty()) "" else "Split ${people.size} ways with ${others.joinToString(", ")}",
             categoryId = cat?.id, source = Source.MANUAL,
             rawText = heard ?: text,
-        )
+        ))
     }
 
     suspend fun save(d: Draft) { app.save(d) }

@@ -387,7 +387,8 @@ class QuickAdd : ActionCallback {
             amountPaise = paise, payee = name,
             // Older entries can have no category: those go to Others like everything else.
             categoryId = parameters[category]?.takeIf { it > 0 } ?: context.app.others(context.app.db.categories().all())?.id,
-            accountId = parameters[account]?.takeIf { it > 0 },
+            accountId = parameters[account]?.takeIf { it > 0 }
+                ?: context.app.settings.current().defaultAccountId?.takeIf { id -> context.app.db.accounts().all().any { it.id == id } },
             timestamp = System.currentTimeMillis(), source = Source.MANUAL,
         ))
         Handler(Looper.getMainLooper()).post { Toast.makeText(context, "Saved $name ${Money.format(paise)}", Toast.LENGTH_SHORT).show() }

@@ -62,6 +62,7 @@ import dev.sandeep.kanakku.ui.theme.K
 import dev.sandeep.kanakku.util.Money
 import dev.sandeep.kanakku.util.Time
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
@@ -91,6 +92,8 @@ fun ExpensesScreen(
     var sheet by remember { mutableStateOf(false) }
     // The one row swiped open to show Delete.
     var openId by remember { mutableStateOf<Long?>(null) }
+    var refreshing by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     val q = query.trim()
     val list = all.filter { e ->
@@ -101,9 +104,20 @@ fun ExpensesScreen(
     }
     val filters = listOfNotNull(typeFilter, accountFilter, categoryFilter).size + (if (byCategory) 1 else 0)
 
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            refreshing = true
+            scope.launch {
+                runCatching { app.refresh() }
+                refreshing = false
+            }
+        },
+        modifier = Modifier.fillMaxSize().background(K.background).padding(top = padding.calculateTopPadding()),
+    ) {
     LazyColumn(
-        Modifier.fillMaxSize().background(K.background),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = padding.calculateTopPadding() + 12.dp, bottom = padding.calculateBottomPadding() + 24.dp),
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = padding.calculateBottomPadding() + 24.dp),
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -182,6 +196,8 @@ fun ExpensesScreen(
                 }
             }
         }
+    }
+
     }
 
     if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false }, containerColor = K.surface) {
