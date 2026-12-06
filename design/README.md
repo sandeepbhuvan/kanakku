@@ -10,4 +10,4 @@ Source files for Kanakku's look, exported from Claude Design.
   - `canvas.json` sets their layout on the canvas, in three rows: everyday use; adding, splitting and settings; credit cards and EMIs.
   - Each `.dc.html` file is a Claude Design artboard. It loads `support.js` from the Claude Design runtime, so it won't render fully when opened on its own.
 
-The app is the source of truth when the two differ. Travel, for example, is part of Transport since 1.0.1.
+The app is the source of truth when the two differ.
