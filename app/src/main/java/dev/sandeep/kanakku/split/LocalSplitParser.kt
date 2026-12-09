@@ -102,8 +102,17 @@ object LocalSplitParser {
         val people = linkedSetOf<String>().apply { a.people.forEach { add(person(it)) } }
         if (people.isEmpty()) people += ME
         fun paise(r: Double) = (r * 100).roundToLong()
-        val items = a.items.filter { it.name.isNotBlank() }.map { i -> SplitItem(i.name.trim(), paise(i.amount), i.sharedBy.map(::person).toSet()) }
-        items.flatMap { it.sharedBy }.forEach { people += it }
+        val items = a.items.filter { it.name.isNotBlank() }.map { i ->
+            val qty = i.quantities.filter { it.qty > 0 }.groupBy { person(it.person) }.mapValues { (_, v) -> v.sumOf { it.qty } }
+            when {
+                // "Roti 20 each, I had 2 and Medha 1": the app multiplies, not Gemini.
+                qty.isNotEmpty() && i.unitPrice != null ->
+                    SplitItem(i.name.trim(), 0, qty, byQuantity = true).withUnitPrice(paise(i.unitPrice))
+                qty.isNotEmpty() -> SplitItem(i.name.trim(), paise(i.amount), qty, byQuantity = qty.values.any { it != 1.0 })
+                else -> SplitItem(i.name.trim(), paise(i.amount), i.sharedBy.map(::person).toSet())
+            }
+        }
+        items.flatMap { it.units.keys }.forEach { people += it }
         val shares = a.shares.mapNotNull { s ->
             val kind = runCatching { ShareKind.valueOf(s.kind.uppercase()) }.getOrNull() ?: return@mapNotNull null
             Share(person(s.person).also { people += it }, kind, s.value)

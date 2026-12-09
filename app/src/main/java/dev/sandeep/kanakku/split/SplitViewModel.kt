@@ -80,7 +80,7 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
     fun removePerson(name: String) {
         if (name == ME && people.size == 1) return
         people.remove(name)
-        items.replaceAll { it.copy(sharedBy = it.sharedBy - name) }
+        items.replaceAll { it.copy(units = it.units - name).let { i -> if (i.unitPaise != null) i.withUnitPrice(i.unitPaise) else i } }
         shares.removeAll { it.person == name }
     }
 
@@ -93,7 +93,28 @@ class SplitViewModel(application: Application) : AndroidViewModel(application) {
         val it = items[itemIndex]
         val current = it.sharedBy.ifEmpty { people.toSet() }
         val next = if (person in current) current - person else current + person
-        items[itemIndex] = it.copy(sharedBy = if (next == people.toSet() || next.isEmpty()) emptySet() else next)
+        items[itemIndex] = it.copy(units = if (next == people.toSet() || next.isEmpty()) emptyMap() else next.associateWith { 1.0 })
+    }
+
+    /** Changes [person]'s quantity on an item by [delta] (steps of 0.5). */
+    fun step(itemIndex: Int, person: String, delta: Double) {
+        val it = items[itemIndex]
+        val base = if (it.units.isEmpty()) people.associateWith { 1.0 } else it.units
+        val now = base[person] ?: 0.0
+        items[itemIndex] = it.copy(units = base).withUnits(person, now + delta)
+    }
+
+    fun setQty(itemIndex: Int, person: String, qty: Double) {
+        val it = items[itemIndex]
+        val base = if (it.units.isEmpty()) people.associateWith { 1.0 } else it.units
+        items[itemIndex] = it.copy(units = base).withUnits(person, qty)
+    }
+
+    /** Switches an item between ticking people and counting what each had. */
+    fun setByQuantity(itemIndex: Int, on: Boolean) {
+        val it = items[itemIndex]
+        items[itemIndex] = if (on) it.copy(byQuantity = true, units = it.units.ifEmpty { people.associateWith { 1.0 } })
+        else it.copy(byQuantity = false, unitPaise = null, units = it.sharedBy.let { s -> if (s.isEmpty() || s == people.toSet()) emptyMap() else s.associateWith { 1.0 } })
     }
 
     // ------------------------------------------------------------ input

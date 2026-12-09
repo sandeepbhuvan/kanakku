@@ -293,6 +293,8 @@ Return JSON only. Do no arithmetic beyond reading numbers; the app works out eac
 - total: the bill's grand total if printed or said, else null.
 - items: for speech or text without a bill, make items only when they name things with prices ("biryani 300, juice 120"). If they only give a total, items is empty.
 - sharedBy on an item: the people who shared that item. Empty list means everyone. "Arun didn't have drinks" → drinks items shared by everyone except Arun. "Medha's juice" → sharedBy ["Medha"].
+- quantities on an item: when they say how many each person had, list each person with their count (halves allowed): "I had 2 rotis, Medha 1, Arun half" → [Me 2, Medha 1, Arun 0.5]. People with none are left out. Then sharedBy can be empty.
+- unitPrice on an item: the price of ONE, when the price they say or the bill prints is per piece, plate or glass ("roti 20 each", "biryani 250 a plate", a rate column). Then set amount to 0; the app multiplies. If the price said is for the whole line ("rotis 100 in all"), put it in amount and leave unitPrice null. When they give a price and different counts per person without saying "in all", treat it as the price of one.
 - shares: only when they say how to divide a total without items: "Medha pays 40%" → PERCENT 40; "Arun pays 500" → AMOUNT 500; "I pay double" → Me PARTS 2. Everyone not listed shares the rest equally. Else empty.
 - merchant: the shop or restaurant if known, else null. category: one of the allowed values that best fits the bill.
 - transcript: the cleaned-up text you read or heard, short.
@@ -320,6 +322,18 @@ Return JSON only. Do no arithmetic beyond reading numbers; the app works out eac
                         putJsonObject("name") { put("type", "STRING") }
                         putJsonObject("amount") { put("type", "NUMBER") }
                         putJsonObject("sharedBy") { put("type", "ARRAY"); putJsonObject("items") { put("type", "STRING") } }
+                        putJsonObject("unitPrice") { put("type", "NUMBER"); put("nullable", true) }
+                        putJsonObject("quantities") {
+                            put("type", "ARRAY")
+                            putJsonObject("items") {
+                                put("type", "OBJECT")
+                                putJsonObject("properties") {
+                                    putJsonObject("person") { put("type", "STRING") }
+                                    putJsonObject("qty") { put("type", "NUMBER") }
+                                }
+                                put("required", buildJsonArray { add("person"); add("qty") })
+                            }
+                        }
                     }
                     put("required", buildJsonArray { add("name"); add("amount") })
                 }

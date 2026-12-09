@@ -22,7 +22,10 @@ object ShareText {
             append('\n')
             items.forEach { i ->
                 append(i.name).append(": ").append(Money.format(i.amountPaise))
-                if (i.sharedBy.isNotEmpty()) append(" (").append(i.sharedBy.joinToString(", ") { who(it) }).append(')')
+                i.unitPaise?.let { u -> append(" (").append(Money.format(u)).append(" each)") }
+                if (i.byQuantity && i.sharedBy.isNotEmpty())
+                    append(" (").append(i.units.filterValues { it > 0 }.entries.joinToString(", ") { (p, q) -> "${who(p)} ×${SplitMath.trim(q)}" }).append(')')
+                else if (i.sharedBy.isNotEmpty()) append(" (").append(i.sharedBy.joinToString(", ") { who(it) }).append(')')
                 append('\n')
             }
             extras.forEach { e -> append(e.name).append(": ").append(Money.format(e.amountPaise)).append('\n') }

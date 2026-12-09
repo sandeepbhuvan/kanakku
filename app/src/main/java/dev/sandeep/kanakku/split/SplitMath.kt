@@ -20,12 +20,48 @@ data class AiSplit(
     val shares: List<AiShare> = emptyList(),
 )
 
-@Serializable data class AiItem(val name: String, val amount: Double, val sharedBy: List<String> = emptyList())
+@Serializable data class AiItem(
+    val name: String,
+    val amount: Double = 0.0,
+    val sharedBy: List<String> = emptyList(),
+    /** Price of one, when they said "20 each" or the bill prints a rate. */
+    val unitPrice: Double? = null,
+    /** How many each person had, when they said so. */
+    val quantities: List<AiQty> = emptyList(),
+)
+@Serializable data class AiQty(val person: String, val qty: Double)
 @Serializable data class AiExtra(val name: String, val amount: Double)
 @Serializable data class AiShare(val person: String, val kind: String, val value: Double)
 
-/** A line on the bill. Empty [sharedBy] = everyone in the split. */
-data class SplitItem(val name: String, val amountPaise: Long, val sharedBy: Set<String> = emptySet())
+/**
+ * A line on the bill. [amountPaise] is the line total.
+ * - [units]: how many each person had. Empty = everyone in the split, equally. Someone missing or at 0 had none.
+ * - [byQuantity]: show + and − per person instead of ticks.
+ * - [unitPaise]: set when the price is for one; then [amountPaise] is that × all the units.
+ */
+data class SplitItem(
+    val name: String,
+    val amountPaise: Long,
+    val units: Map<String, Double> = emptyMap(),
+    val byQuantity: Boolean = false,
+    val unitPaise: Long? = null,
+) {
+    /** Everyone ticked on an item, each counted once. */
+    constructor(name: String, amountPaise: Long, sharedBy: Set<String>) : this(name, amountPaise, sharedBy.associateWith { 1.0 })
+
+    /** The people who had some of it; empty = everyone. */
+    val sharedBy: Set<String> get() = units.filterValues { it > 0 }.keys
+
+    val totalUnits: Double get() = units.values.sum()
+
+    /** Sets [person]'s quantity, keeping the line total in step when the price is for one. */
+    fun withUnits(person: String, qty: Double): SplitItem = copy(units = units + (person to qty.coerceAtLeast(0.0))).priced()
+
+    /** Price for one (or null for a line total), with the line total worked out. */
+    fun withUnitPrice(unit: Long?): SplitItem = copy(unitPaise = unit).priced().let { if (unit == null) it.copy(amountPaise = amountPaise) else it }
+
+    private fun priced(): SplitItem = unitPaise?.let { copy(amountPaise = Math.round(it * totalUnits)) } ?: this
+}
 
 /** Tax, service, tip, delivery (positive) or a discount (negative); spread in proportion to what each person had. */
 data class SplitExtra(val name: String, val amountPaise: Long)
@@ -59,10 +95,13 @@ object SplitMath {
 
         if (items.isNotEmpty()) {
             for (item in items) {
-                val sharers = item.sharedBy.filter { it in per }.ifEmpty { ppl }
-                allocate(item.amountPaise, sharers.map { 1.0 }).forEachIndexed { i, p ->
+                // By how many each person had; nobody marked means everyone equally.
+                val had = item.units.filter { it.key in per && it.value > 0 }
+                val sharers = if (had.isEmpty()) ppl else ppl.filter { it in had }
+                val weights = if (had.isEmpty()) sharers.map { 1.0 } else sharers.map { had[it]!! }
+                allocate(item.amountPaise, weights).forEachIndexed { i, p ->
                     per[sharers[i]] = per[sharers[i]]!! + p
-                    if (p != 0L) parts[sharers[i]]!! += item.name to p
+                    if (p != 0L) parts[sharers[i]]!! += (if (item.byQuantity && had.isNotEmpty()) "${item.name} ×${trim(weights[i])}" else item.name) to p
                 }
             }
             val subtotals = ppl.map { per[it]!!.toDouble().coerceAtLeast(0.0) }
@@ -124,7 +163,7 @@ object SplitMath {
         return base.map { it * sign }
     }
 
-    private fun trim(v: Double) = if (v == floor(v)) v.toLong().toString() else v.toString()
+    fun trim(v: Double) = if (v == floor(v)) v.toLong().toString() else v.toString()
 }
 
 /** Matches spoken or typed names to the people you already have. */

@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -230,16 +231,27 @@ fun SplitScreen(vm: SplitViewModel, padding: PaddingValues, onOpen: (String) -> 
                 KCard {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(it.name, { v -> vm.items[i] = it.copy(name = v) }, Modifier.weight(1f), singleLine = true)
-                        MoneyField(it.amountPaise, Modifier.width(110.dp)) { p -> vm.items[i] = it.copy(amountPaise = p ?: 0) }
+                        if (it.unitPaise != null) MoneyField(it.unitPaise, Modifier.width(110.dp)) { p -> vm.items[i] = it.withUnitPrice(p ?: 0) }
+                        else MoneyField(it.amountPaise, Modifier.width(110.dp)) { p -> vm.items[i] = it.copy(amountPaise = p ?: 0) }
                         IconButton(onClick = { vm.items.removeAt(i) }) { Icon(Icons.Rounded.Delete, "Remove item", tint = K.inkMuted) }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(!it.byQuantity, { vm.setByQuantity(i, false) }, { Text("Equally") },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = K.lavender))
+                        FilterChip(it.byQuantity, { vm.setByQuantity(i, true) }, { Text("By quantity") },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = K.lavender))
+                        if (it.byQuantity) FilterChip(it.unitPaise != null, {
+                            vm.items[i] = if (it.unitPaise != null) it.withUnitPrice(null)
+                            else it.withUnitPrice(if (it.totalUnits > 0) Math.round(it.amountPaise / it.totalUnits) else it.amountPaise)
+                        }, { Text("Price is for one") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = K.lavender))
+                    }
+                    if (!it.byQuantity) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val sharing = it.sharedBy.ifEmpty { vm.people.toSet() }
                         vm.people.forEach { p ->
                             FilterChip(p in sharing, { vm.toggle(i, p) }, { Text(if (p == ME) "Me" else p) },
                                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = K.mint))
                         }
-                    }
+                    } else QuantityRows(it, vm.people, onStep = { p, d -> vm.step(i, p, d) }, onSet = { p, q -> vm.setQty(i, p, q) })
                 }
             }
             item {
@@ -331,6 +343,47 @@ fun SplitScreen(vm: SplitViewModel, padding: PaddingValues, onOpen: (String) -> 
 }
 
 /** A rupee amount box that reports paise. */
+/** One row per person: name, − quantity +, and what that comes to. */
+@Composable
+private fun QuantityRows(item: SplitItem, people: List<String>, onStep: (String, Double) -> Unit, onSet: (String, Double) -> Unit) {
+    val units = people.map { p -> if (item.units.isEmpty()) 1.0 else item.units[p] ?: 0.0 }
+    val shares = if (units.sum() > 0) SplitMath.allocate(item.amountPaise, units) else people.map { 0L }
+    Column {
+        people.forEachIndexed { k, p ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (p == ME) "Me" else p, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconButton(onClick = { onStep(p, -0.5) }, enabled = units[k] > 0) { Icon(Icons.Rounded.Remove, "One half less for ${if (p == ME) "me" else p}") }
+                QtyField(units[k], Modifier.width(64.dp)) { onSet(p, it) }
+                IconButton(onClick = { onStep(p, 0.5) }) { Icon(Icons.Rounded.Add, "One half more for ${if (p == ME) "me" else p}") }
+                Text(Money.format(shares[k]), Modifier.width(84.dp), style = MaterialTheme.typography.bodyMedium,
+                    color = if (shares[k] == 0L) K.inkMuted else K.ink, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1)
+            }
+        }
+        val total = units.sum()
+        Text(
+            item.unitPaise?.let { "${Money.format(it)} each × ${SplitMath.trim(total)} = ${Money.format(item.amountPaise)}" }
+                ?: "${SplitMath.trim(total)} in all · ${Money.format(item.amountPaise)} shared by how many each had",
+            style = MaterialTheme.typography.bodySmall, color = K.inkMuted, modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun QtyField(qty: Double, modifier: Modifier, onChange: (Double) -> Unit) {
+    var text by remember { mutableStateOf(SplitMath.trim(qty)) }
+    androidx.compose.runtime.LaunchedEffect(qty) { if (text.toDoubleOrNull() != qty) text = SplitMath.trim(qty) }
+    OutlinedTextField(
+        text,
+        { v ->
+            text = v.filter { c -> c.isDigit() || c == '.' }.take(5)
+            text.toDoubleOrNull()?.let(onChange) ?: if (text.isEmpty()) onChange(0.0) else Unit
+        },
+        modifier, singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+    )
+}
+
 @Composable
 private fun MoneyField(paise: Long?, modifier: Modifier, allowNegative: Boolean = false, onChange: (Long?) -> Unit) {
     fun show(p: Long?) = p?.takeIf { it != 0L }?.let { Money.inputText(kotlin.math.abs(it)).let { t -> if (it < 0) "-$t" else t } } ?: ""
